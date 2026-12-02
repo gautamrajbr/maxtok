@@ -1,0 +1,139 @@
+{
+  "model": "sonnet",
+  "level": "full",
+  "arms": [
+    "plain",
+    "maxtok"
+  ],
+  "tasks": [
+    "noisy-test",
+    "big-file",
+    "log-hunt",
+    "json-query"
+  ],
+  "reps": 1,
+  "results": [
+    {
+      "task": "noisy-test",
+      "arm": "plain",
+      "pass": true,
+      "cost": 0.2012907,
+      "turns": 13,
+      "input": 20,
+      "cacheWrite": 34084,
+      "cacheRead": 463269,
+      "output": 1846,
+      "seconds": 23,
+      "denials": 4
+    },
+    {
+      "task": "noisy-test",
+      "arm": "maxtok",
+      "pass": true,
+      "cost": 0.1290618,
+      "turns": 7,
+      "input": 12,
+      "cacheWrite": 23943,
+      "cacheRead": 248880,
+      "output": 825,
+      "seconds": 15,
+      "denials": 1
+    },
+    {
+      "task": "big-file",
+      "arm": "plain",
+      "pass": true,
+      "cost": 0.12248520000000002,
+      "turns": 7,
+      "input": 10,
+      "cacheWrite": 23440,
+      "cacheRead": 199965,
+      "output": 858,
+      "seconds": 13,
+      "denials": 0
+    },
+    {
+      "task": "big-file",
+      "arm": "maxtok",
+      "pass": true,
+      "cost": 0.1343555,
+      "turns": 8,
+      "input": 12,
+      "cacheWrite": 25017,
+      "cacheRead": 249248,
+      "output": 921,
+      "seconds": 15,
+      "denials": 1
+    },
+    {
+      "task": "log-hunt",
+      "arm": "plain",
+      "pass": true,
+      "cost": 0.15559630000000002,
+      "turns": 10,
+      "input": 14,
+      "cacheWrite": 27877,
+      "cacheRead": 296631,
+      "output": 1427,
+      "seconds": 18,
+      "denials": 3
+    },
+    {
+      "task": "log-hunt",
+      "arm": "maxtok",
+      "pass": true,
+      "cost": 0.1573538,
+      "turns": 9,
+      "input": 16,
+      "cacheWrite": 27855,
+      "cacheRead": 347736,
+      "output": 1100,
+      "seconds": 17,
+      "denials": 3
+    },
+    {
+      "task": "json-query",
+      "arm": "plain",
+      "pass": true,
+      "cost": 0.12731420000000002,
+      "turns": 5,
+      "input": 10,
+      "cacheWrite": 24132,
+      "cacheRead": 201860,
+      "output": 1045,
+      "seconds": 16,
+      "denials": 1
+    },
+    {
+      "task": "json-query",
+      "arm": "maxtok",
+      "pass": true,
+      "cost": 0.12368359999999999,
+      "turns": 5,
+      "input": 10,
+      "cacheWrite": 23611,
+      "cacheRead": 200694,
+      "output": 902,
+      "seconds": 16,
+      "denials": 1
+    }
+  ],
+  "summary": {
+    "plain": {
+      "runs": 4,
+      "passed": 4,
+      "cost": 0.6066864000000001,
+      "turns": 35,
+      "output": 5176,
+      "cacheRead": 1161725
+    },
+    "maxtok": {
+      "runs": 4,
+      "passed": 4,
+      "cost": 0.5444547,
+      "turns": 29,
+      "output": 3748,
+      "cacheRead": 1046558
+    }
+  }
+}

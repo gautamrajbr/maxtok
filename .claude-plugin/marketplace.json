@@ -1,0 +1,19 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "maxtok",
+  "owner": {
+    "name": "maxtok contributors"
+  },
+  "metadata": {
+    "description": "maxtok: cut Claude Code token cost without losing power."
+  },
+  "plugins": [
+    {
+      "name": "maxtok",
+      "source": "./",
+      "description": "Shrinks noisy command output, outlines big files before full reads, tiny terse rules, cheap search scout, smart compaction, zero-token stats/audit.",
+      "category": "productivity",
+      "keywords": ["tokens", "cost", "context", "efficiency"]
+    }
+  ]
+}

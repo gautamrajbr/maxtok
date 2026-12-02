@@ -44,6 +44,20 @@ Halve both → 1/2 × 1/2 = 1/4. Existing tools hit one lever each; maxtok stack
 5. **Code map** — light index, optional.
 6. **Ship** — plugin manifest, `/max on|off|level|stats`, README with honest bench numbers, LICENSE, NOTICE.
 
+## Findings (2026-12-02)
+
+- Fixed load before any work: ~42k tokens (Sonnet, this machine). Skill list ~12k (capped by Claude Code; `SLASH_COMMAND_TOOL_CHAR_BUDGET=4000` → −7k), Agent tool ~4.5k, Web/Notebook/Todo/PowerShell ~4.7k. Settings `permissions.deny` on a whole tool removes it from context; denying single skills barely helps.
+- Sonnet already uses grep/tail/ranged reads on easy tasks, so shrink/outline fire less than expected. Rules cut turns.
+- Bench round 2 (5 tasks, n=1): maxtok 0.76×, maxtok+tune 0.61×, 5/5 pass everywhere.
+
+## Next, toward 4×
+
+1. More reps (≥3) + an Opus arm at the user's real effort (thinking is billed as output).
+2. Long-session tasks (30+ turns) where shrunk output compounds.
+3. Opt-in lean-tools profile in `tune` (deny unused tools per project), measured.
+4. Effort guidance/routing: `high` for routine work.
+5. Caveman arm for a head-to-head.
+
 ## Rules
 
 - Measure, don't guess. Every claim backed by bench.

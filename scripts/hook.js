@@ -25,9 +25,15 @@ const emit = (obj) => process.stdout.write(JSON.stringify(obj));
 // --- SessionStart: inject the tiny rule set (also after /clear and compaction).
 function sessionStart() {
   lib.cleanup();
-  const { level } = lib.getState();
-  if (level === 'off') return;
-  emit({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: rules(level) } });
+  const st = lib.getState();
+  if (st.level === 'off') return;
+  const out = { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: rules(st.level) } };
+  // One-time tip for the user (systemMessage is shown to the user, not sent to Claude).
+  if (!st.welcomed) {
+    lib.setState({ welcomed: true });
+    out.systemMessage = 'maxtok is on. Type "maxtok tune" for ~20% more savings, "maxtok help" for commands (0 tokens).';
+  }
+  emit(out);
 }
 
 // --- UserPromptSubmit: zero-token commands ("maxtok stats") + one-time level notice.

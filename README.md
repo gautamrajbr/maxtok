@@ -35,7 +35,7 @@ Before any work, Claude Code sends about **43k tokens** of system prompt, tools,
 In Claude Code:
 
 ```
-/plugin marketplace add OWNER/maxtok
+/plugin marketplace add gautamrajbr/maxtok
 /plugin install maxtok@maxtok
 ```
 

@@ -216,7 +216,11 @@ function audit(cwd) {
     lines.push(`  mcp     ${allMcp.length} local server(s): ${allMcp.join(', ')}`);
     if (allMcp.length > 3) tips.push('Many MCP servers: disable the ones this project does not use (/mcp).');
   }
-  lines.push('  note    claude.ai connectors (Drive, Figma, …) are not visible here; turn off unused ones in claude.ai settings → Connectors.');
+  const connectorsOff = String((settings.env || {}).ENABLE_CLAUDEAI_MCP_SERVERS || process.env.ENABLE_CLAUDEAI_MCP_SERVERS || '') === 'false';
+  lines.push(`  mcp     claude.ai connectors: ${connectorsOff ? 'off' : 'on'}`);
+  if (!connectorsOff) {
+    tips.push('claude.ai connectors plus the built-in artifact tools can load ~12k tokens per turn. "maxtok tune lean|opus|eco|max" turns them off (measured: 43k → 14k fixed tokens with the rest of lean).');
+  }
 
   const effort = settings.effortLevel;
   lines.push(`  effort  ${effort || 'default'}${settings.model ? `, model ${settings.model}` : ''}`);
@@ -239,6 +243,37 @@ function audit(cwd) {
 // replaced, so "undo" restores exactly that and nothing else.
 const LEAN_DENY = ['Agent', 'Skill', 'WebFetch', 'WebSearch', 'NotebookEdit', 'TodoWrite'];
 const MAX_DENY = ['Skill', 'WebFetch', 'WebSearch', 'NotebookEdit', 'TodoWrite']; // keeps Agent for the advisor
+
+// "Trim" (measured with /context, Claude Code 2.1.334): claude.ai connectors off (-4.5k),
+// PowerShell tool off when Bash exists (-3.9k), and the built-in artifact tools that load
+// up front (-8.2k). Denying whole MCP servers instead turns tool search off and costs MORE
+// (+5-10k), so only the eager tools are denied.
+const TRIM_ENV = { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
+const ARTIFACT_EAGER = ['edit_version', 'get_artifact', 'guide', 'list_artifacts', 'publish_files', 'publish_version', 'read_artifact'].map(
+  (t) => `mcp__claude-artifacts__${t}`,
+);
+
+// Never leave Claude without a shell: deny PowerShell only if Bash is there.
+function hasBash() {
+  if (process.platform !== 'win32') return true;
+  const isFile = (f) => {
+    try {
+      return fs.statSync(f).isFile();
+    } catch {
+      return false;
+    }
+  };
+  const c = [];
+  if (process.env.CLAUDE_CODE_GIT_BASH_PATH) c.push(process.env.CLAUDE_CODE_GIT_BASH_PATH);
+  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+    if (dir && isFile(path.join(dir, 'git.exe'))) c.push(path.join(dir, '..', 'bin', 'bash.exe'), path.join(dir, '..', '..', 'bin', 'bash.exe'));
+  }
+  c.push('C:\\Program Files\\Git\\bin\\bash.exe');
+  return c.some(isFile);
+}
+const trimDeny = () => [...(hasBash() ? ['PowerShell'] : []), ...ARTIFACT_EAGER];
+const TRIM_NOTE = 'Also off: claude.ai connectors (Drive, Docs, …), artifact publishing, PowerShell (Bash stays).';
+
 const PROFILES = {
   safe: {
     env: { SLASH_COMMAND_TOOL_CHAR_BUDGET: '4000' },
@@ -246,28 +281,28 @@ const PROFILES = {
     about: 'Caps the skill list sent every turn (~7k fewer tokens/turn). Bench: 0.67× cost on Sonnet, 5/5 pass. Skills past the cap are not auto-picked; call them by name.',
   },
   lean: {
-    env: {},
-    deny: LEAN_DENY,
-    about: `Removes ${LEAN_DENY.join(', ')} from context (~20k fewer tokens/turn). Bench: 0.59-0.62× cost on Sonnet, 11/11 pass. Lost: skills, subagents (incl. maxtok:scout), web, todo list.`,
+    env: TRIM_ENV,
+    deny: [...LEAN_DENY, ...trimDeny()],
+    about: `Fixed context per turn 43k → 14k tokens. Bench: 0.59-0.62× cost on Sonnet before the trim; the trim cut ~30% more on Opus and Haiku. Lost: skills, subagents (incl. maxtok:scout), web, todo list. ${TRIM_NOTE}`,
   },
   eco: {
-    env: {},
-    deny: LEAN_DENY,
+    env: TRIM_ENV,
+    deny: [...LEAN_DENY, ...trimDeny()],
     set: { model: 'haiku' },
-    about: 'lean + Haiku as the default model. Bench: 0.04× cost of plain Sonnet (~26×), 11/11 pass incl. 3 hard multi-bug tasks. For big or vague work switch up with /model sonnet or /model opus.',
+    about: `lean + Haiku as the default model. Bench: ~88× cheaper than plain Opus, 8/8 pass. For big or vague work switch up with /model sonnet or /model opus. ${TRIM_NOTE}`,
   },
   opus: {
-    env: {},
-    deny: LEAN_DENY,
+    env: TRIM_ENV,
+    deny: [...LEAN_DENY, ...trimDeny()],
     effort: 'high',
-    about: 'Stay on Opus, cheaper: lean + effort "high" instead of xhigh/max. Bench: 0.46× cost of plain Opus at xhigh (2.2×), 8/8 pass. Raise effort with /effort for the truly hard problems.',
+    about: `Stay on Opus, cheaper: lean + effort "high" instead of xhigh/max. Bench: 0.32× cost of plain Opus at xhigh (3.1×), 8/8 pass. Raise effort with /effort for the truly hard problems. ${TRIM_NOTE}`,
   },
   max: {
-    env: {},
-    deny: MAX_DENY,
+    env: TRIM_ENV,
+    deny: [...MAX_DENY, ...trimDeny()],
     set: { model: 'haiku' },
     level: 'ultra',
-    about: 'Maximum: Haiku does the work, the maxtok:advisor agent (Opus) is consulted only for hard calls, ultra level, skills/web/notebook/todo off. Switch up any time with /model opus.',
+    about: `Maximum: Haiku does the work, the maxtok:advisor agent (Opus) is consulted only for hard calls, ultra level. Bench: ~84× cheaper than plain Opus, 8/8 pass (the advisor was not needed on these tasks). Switch up any time with /model opus. ${TRIM_NOTE}`,
   },
 };
 
@@ -283,7 +318,9 @@ function describeProfiles() {
         ...(p.effort ? [`effort="${p.effort}"`] : []),
         ...(p.level ? [`maxtok level ${p.level}`] : []),
         ...Object.entries(p.env).map(([k, v]) => `env.${k}="${v}"`),
-        ...(p.deny.length ? [`permissions.deny += ${p.deny.join(', ')}`] : []),
+        ...(p.deny.length
+          ? [`permissions.deny += ${p.deny.filter((d) => !ARTIFACT_EAGER.includes(d)).concat(p.deny.some((d) => ARTIFACT_EAGER.includes(d)) ? ['7 artifact tools'] : []).join(', ')}`]
+          : []),
       ].join('; ');
       return `  ${name.padEnd(5)} ${what}\n        ${p.about}`;
     })
@@ -409,7 +446,7 @@ function run(args, ctx = {}) {
   }
 }
 
-module.exports = { run, audit, stats, status };
+module.exports = { run, audit, stats, status, PROFILES };
 
 if (require.main === module) {
   process.stdout.write(`${run(process.argv.slice(2), { cwd: process.cwd() })}\n`);

@@ -71,6 +71,22 @@ const ARMS = {
   'caveman-haiku': { caveman: true, model: 'haiku' },
 };
 
+// tune-<profile> arms = exactly what "maxtok tune <profile>" writes, so bench and product can't drift.
+for (const [name, p] of Object.entries(require('../scripts/cli').PROFILES)) {
+  const m = p.set && p.set.model;
+  ARMS[`tune-${name}`] = {
+    plugin: true,
+    deny: p.deny.length ? p.deny : undefined,
+    settingsEnv: Object.keys(p.env).length ? p.env : undefined,
+    model: m,
+    effort: p.effort,
+    env: {
+      ...(p.level ? { MAXTOK_LEVEL: p.level } : {}),
+      ...(/haiku/.test(m || '') ? { MAXTOK_ADVISOR: '1' } : {}), // the hook can't see --model
+    },
+  };
+}
+
 function runOne(taskName, arm) {
   const task = TASKS[taskName];
   const spec = ARMS[arm];
@@ -90,9 +106,12 @@ function runOne(taskName, arm) {
   const extraEnv = { ...(spec.env || {}) };
   if (spec.plugin) args.push('--plugin-dir', ROOT);
   if (spec.effort) args.push('--effort', spec.effort);
-  if (spec.deny) {
+  if (spec.deny || spec.settingsEnv) {
     const sf = path.join(home, 'bench-settings.json');
-    fs.writeFileSync(sf, JSON.stringify({ permissions: { deny: spec.deny } }));
+    const s = {};
+    if (spec.deny) s.permissions = { deny: spec.deny };
+    if (spec.settingsEnv) s.env = spec.settingsEnv;
+    fs.writeFileSync(sf, JSON.stringify(s));
     args.push('--settings', sf);
   }
   if (spec.caveman) {
@@ -138,13 +157,13 @@ const lpad = (s, n) => String(s).padStart(n);
 const k = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
 function main() {
-  console.log(`maxtok bench — model ${model}, level ${level}, arms ${arms.join('/')}, tasks ${taskNames.join(',')}, reps ${reps}`);
+  console.log(`maxtok bench â€” model ${model}, level ${level}, arms ${arms.join('/')}, tasks ${taskNames.join(',')}, reps ${reps}`);
   console.log(`claude: ${BIN}\n`);
   const results = [];
   for (let rep = 0; rep < reps; rep++) {
     for (const t of taskNames) {
       for (const a of arms) {
-        process.stdout.write(`  ${pad(t, 12)} ${pad(a, 8)} … `);
+        process.stdout.write(`  ${pad(t, 12)} ${pad(a, 8)} â€¦ `);
         const res = runOne(t, a);
         results.push(res);
         console.log(`${res.pass ? 'PASS' : 'FAIL'} $${res.cost.toFixed(4)} ${res.turns} turns ${res.seconds}s${res.error ? ` [${res.error}]` : ''}`);
@@ -155,7 +174,7 @@ function main() {
   console.log(`\n${pad('task', 12)} ${pad('arm', 8)} ${lpad('pass', 4)} ${lpad('cost$', 8)} ${lpad('turns', 5)} ${lpad('cacheRd', 8)} ${lpad('cacheWr', 8)} ${lpad('out', 6)}`);
   for (const r of results) {
     console.log(
-      `${pad(r.task, 12)} ${pad(r.arm, 8)} ${lpad(r.pass ? '✓' : '✗', 4)} ${lpad(r.cost.toFixed(4), 8)} ${lpad(r.turns, 5)} ${lpad(k(r.cacheRead), 8)} ${lpad(k(r.cacheWrite), 8)} ${lpad(k(r.output), 6)}`,
+      `${pad(r.task, 12)} ${pad(r.arm, 8)} ${lpad(r.pass ? 'âœ“' : 'âœ—', 4)} ${lpad(r.cost.toFixed(4), 8)} ${lpad(r.turns, 5)} ${lpad(k(r.cacheRead), 8)} ${lpad(k(r.cacheWrite), 8)} ${lpad(k(r.output), 6)}`,
     );
   }
 
@@ -174,7 +193,7 @@ function main() {
   console.log('\nper arm:');
   const base = summary.plain;
   for (const [a, s] of Object.entries(summary)) {
-    const ratio = base && base.cost ? ` → ${(s.cost / base.cost).toFixed(2)}× plain cost` : '';
+    const ratio = base && base.cost ? ` â†’ ${(s.cost / base.cost).toFixed(2)}Ã— plain cost` : '';
     const cpp = s.passed ? `$${(s.cost / s.passed).toFixed(4)}/pass` : 'no passes';
     console.log(`  ${pad(a, 8)} pass ${s.passed}/${s.runs}  $${s.cost.toFixed(4)}  ${cpp}  turns ${s.turns}  out ${k(s.output)}  cacheRd ${k(s.cacheRead)}${ratio}`);
   }

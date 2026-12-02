@@ -6,5 +6,8 @@
     "name": "maxtok contributors"
   },
   "license": "MIT",
-  "keywords": ["tokens", "cost", "context", "efficiency", "concise", "hooks"]
+  "keywords": ["tokens", "cost", "context", "efficiency", "concise", "hooks"],
+  "network": {
+    "hosts": []
+  }
 }

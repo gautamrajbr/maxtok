@@ -154,6 +154,9 @@ test('tune apply/undo only touches its own keys', () => {
   assert.match(say('maxtok tune lean'), /tune "lean" applied/);
   s = read();
   assert.ok(s.permissions.deny.includes('Skill') && s.permissions.deny.includes('Agent'));
+  assert.strictEqual(s.env.ENABLE_CLAUDEAI_MCP_SERVERS, 'false', 'trim: connectors off');
+  assert.ok(s.permissions.deny.includes('mcp__claude-artifacts__publish_files'), 'trim: eager artifact tools');
+  assert.ok(!s.permissions.deny.includes('mcp__claude-artifacts'), 'never the whole server (turns tool search off)');
   assert.strictEqual(s.permissions.deny.filter((d) => d === 'WebFetch').length, 1, 'no duplicate deny');
   say('maxtok tune undo');
   assert.deepStrictEqual(read(), original, 'undo keeps the user\'s own deny rules');

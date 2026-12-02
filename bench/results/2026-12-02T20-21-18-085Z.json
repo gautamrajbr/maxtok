@@ -1,0 +1,142 @@
+{
+  "model": "opus",
+  "level": "full",
+  "arms": [
+    "tune-opus"
+  ],
+  "tasks": [
+    "noisy-test",
+    "big-file",
+    "log-hunt",
+    "multi-bug",
+    "json-query",
+    "hard-expr",
+    "hard-cache",
+    "hard-csv"
+  ],
+  "reps": 1,
+  "results": [
+    {
+      "task": "noisy-test",
+      "arm": "tune-opus",
+      "pass": true,
+      "cost": 0.0820786,
+      "turns": 5,
+      "input": 8,
+      "cacheWrite": 7099,
+      "cacheRead": 54334,
+      "output": 713,
+      "seconds": 12,
+      "denials": 0,
+      "subagents": 0
+    },
+    {
+      "task": "big-file",
+      "arm": "tune-opus",
+      "pass": true,
+      "cost": 0.0814329,
+      "turns": 5,
+      "input": 8,
+      "cacheWrite": 6970,
+      "cacheRead": 54061,
+      "output": 735,
+      "seconds": 12,
+      "denials": 0,
+      "subagents": 0
+    },
+    {
+      "task": "log-hunt",
+      "arm": "tune-opus",
+      "pass": true,
+      "cost": 0.09727820000000001,
+      "turns": 7,
+      "input": 10,
+      "cacheWrite": 7817,
+      "cacheRead": 70070,
+      "output": 1028,
+      "seconds": 15,
+      "denials": 1,
+      "subagents": 0
+    },
+    {
+      "task": "multi-bug",
+      "arm": "tune-opus",
+      "pass": true,
+      "cost": 0.1363996,
+      "turns": 11,
+      "input": 12,
+      "cacheWrite": 10106,
+      "cacheRead": 91375,
+      "output": 1855,
+      "seconds": 22,
+      "denials": 1,
+      "subagents": 0
+    },
+    {
+      "task": "json-query",
+      "arm": "tune-opus",
+      "pass": true,
+      "cost": 0.0934893,
+      "turns": 5,
+      "input": 10,
+      "cacheWrite": 7023,
+      "cacheRead": 69278,
+      "output": 1164,
+      "seconds": 17,
+      "denials": 1,
+      "subagents": 0
+    },
+    {
+      "task": "hard-expr",
+      "arm": "tune-opus",
+      "pass": true,
+      "cost": 0.12668,
+      "turns": 8,
+      "input": 10,
+      "cacheWrite": 9697,
+      "cacheRead": 75178,
+      "output": 1695,
+      "seconds": 20,
+      "denials": 0,
+      "subagents": 0
+    },
+    {
+      "task": "hard-cache",
+      "arm": "tune-opus",
+      "pass": true,
+      "cost": 0.1472796,
+      "turns": 9,
+      "input": 14,
+      "cacheWrite": 9756,
+      "cacheRead": 109736,
+      "output": 2355,
+      "seconds": 26,
+      "denials": 1,
+      "subagents": 0
+    },
+    {
+      "task": "hard-csv",
+      "arm": "tune-opus",
+      "pass": true,
+      "cost": 0.1245351,
+      "turns": 9,
+      "input": 12,
+      "cacheWrite": 9190,
+      "cacheRead": 90596,
+      "output": 1636,
+      "seconds": 21,
+      "denials": 1,
+      "subagents": 0
+    }
+  ],
+  "summary": {
+    "tune-opus": {
+      "runs": 8,
+      "passed": 8,
+      "cost": 0.8891733,
+      "turns": 59,
+      "output": 11181,
+      "cacheRead": 614628
+    }
+  }
+}

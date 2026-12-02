@@ -39,7 +39,7 @@ function sessionStart() {
   // One-time tip for the user (systemMessage is shown to the user, not sent to Claude).
   if (!st.welcomed) {
     lib.setState({ welcomed: true });
-    out.systemMessage = 'maxtok is on. Type "maxtok tune" for ~20% more savings, "maxtok help" for commands (0 tokens).';
+    out.systemMessage = 'maxtok is on. Type "maxtok tune" to cut much more (e.g. "maxtok tune opus": ~3× cheaper on Opus), "maxtok help" for commands (0 tokens).';
   }
   emit(out);
 }

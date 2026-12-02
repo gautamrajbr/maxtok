@@ -18,9 +18,10 @@ const TALK = {
   ultra: '- Telegraphic. Max ~3 lines of prose unless code is needed. Symbols OK (→ = ✓ ✗). No explanations unless asked. Code, paths, commands, errors exact.',
 };
 
-function rules(level) {
+function rules(level, opts = {}) {
   if (level === 'off' || !TALK[level]) return '';
-  return `[maxtok ${level}] Rules for every reply:\n${TALK[level]}\n${WORK}`;
+  const work = opts.noAgent ? WORK.split('\n').filter((l) => !l.includes('maxtok:scout')).join('\n') : WORK;
+  return `[maxtok ${level}] Rules for every reply:\n${TALK[level]}\n${work}`;
 }
 
 function switchNotice(level) {

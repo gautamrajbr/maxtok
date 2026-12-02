@@ -15,7 +15,7 @@ const HELP = `maxtok commands (type them as a normal prompt, they cost 0 tokens)
   maxtok off | on     pause / resume
   maxtok stats [days] tokens saved so far
   maxtok audit        what loads into every turn, and what to cut
-  maxtok tune [safe|lean|undo]  settings a plugin can't set itself
+  maxtok tune [safe|lean|eco|undo]  settings a plugin can't set itself
   maxtok help`;
 
 function setLevel(level) {
@@ -247,7 +247,13 @@ const PROFILES = {
   lean: {
     env: {},
     deny: LEAN_DENY,
-    about: `Removes ${LEAN_DENY.join(', ')} from context (~20k fewer tokens/turn). Bench: 0.59× cost on Sonnet, 5/5 pass. Lost: skills, subagents (incl. maxtok:scout), web, todo list.`,
+    about: `Removes ${LEAN_DENY.join(', ')} from context (~20k fewer tokens/turn). Bench: 0.59-0.62× cost on Sonnet, 11/11 pass. Lost: skills, subagents (incl. maxtok:scout), web, todo list.`,
+  },
+  eco: {
+    env: {},
+    deny: LEAN_DENY,
+    set: { model: 'haiku' },
+    about: 'lean + Haiku as the default model. Bench: 0.04× cost of plain Sonnet (~26×), 11/11 pass incl. 3 hard multi-bug tasks. For big or vague work switch up with /model sonnet or /model opus.',
   },
 };
 
@@ -259,6 +265,7 @@ function describeProfiles() {
   return Object.entries(PROFILES)
     .map(([name, p]) => {
       const what = [
+        ...Object.entries(p.set || {}).map(([k, v]) => `${k}="${v}"`),
         ...Object.entries(p.env).map(([k, v]) => `env.${k}="${v}"`),
         ...(p.deny.length ? [`permissions.deny += ${p.deny.join(', ')}`] : []),
       ].join('; ');
@@ -281,6 +288,11 @@ function tune(sub) {
       else s.env[k] = v;
     }
     if (!Object.keys(s.env).length) delete s.env;
+    for (const [k, v] of Object.entries(t.top || {})) {
+      if (s[k] !== (t.set.top || {})[k]) continue;
+      if (v === null) delete s[k];
+      else s[k] = v;
+    }
     if (t.added && t.added.length && s.permissions && Array.isArray(s.permissions.deny)) {
       s.permissions.deny = s.permissions.deny.filter((d) => !t.added.includes(d));
     }
@@ -295,7 +307,11 @@ function tune(sub) {
     if (st.tuned) return `maxtok: profile "${st.tuned.profile}" is applied. Run "maxtok tune undo" first.`;
     const s = lib.readJSON(file, null);
     if (!s) return `maxtok: cannot read ${file}; nothing changed.`;
-    const record = { profile: name, env: {}, added: [], set: { env: p.env } };
+    const record = { profile: name, env: {}, top: {}, added: [], set: { env: p.env, top: p.set || {} } };
+    for (const [k, v] of Object.entries(p.set || {})) {
+      record.top[k] = k in s ? s[k] : null;
+      s[k] = v;
+    }
     s.env = s.env || {};
     for (const [k, v] of Object.entries(p.env)) {
       record.env[k] = k in s.env ? s.env[k] : null;
@@ -320,8 +336,7 @@ function tune(sub) {
     'maxtok tune — settings a plugin cannot set by itself (one profile at a time):',
     describeProfiles(),
     `Writes only these keys to ${file}; "undo" restores them.`,
-    'Run: maxtok tune safe | maxtok tune lean | maxtok tune undo   ("apply" = safe)',
-    'Biggest lever of all: model. On routine tasks Haiku cost 0.06× Sonnet in the bench and passed 5/5. Use /model to switch per task.',
+    'Run: maxtok tune safe | lean | eco | undo   ("apply" = safe)',
   ].join('\n');
 }
 

@@ -27,7 +27,12 @@ function sessionStart() {
   lib.cleanup();
   const st = lib.getState();
   if (st.level === 'off') return;
-  const out = { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: rules(st.level) } };
+  // Skip the scout hint when the Agent tool is denied (maxtok tune lean/eco).
+  const settingsFile = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(require('node:os').homedir(), '.claude'), 'settings.json');
+  const deny = ((lib.readJSON(settingsFile, {}) || {}).permissions || {}).deny || [];
+  const out = {
+    hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: rules(st.level, { noAgent: deny.includes('Agent') }) },
+  };
   // One-time tip for the user (systemMessage is shown to the user, not sent to Claude).
   if (!st.welcomed) {
     lib.setState({ welcomed: true });
@@ -40,7 +45,7 @@ function sessionStart() {
 function prompt(ev) {
   const text = String(ev.prompt || '').trim();
   // Only exact commands, so a normal prompt that starts with "maxtok" still reaches Claude.
-  const m = text.match(/^\/?maxtok(?:\s+(status|lite|full|ultra|off|on|stats|audit|help|tune)(?:\s+(\d{1,3}|apply|undo|safe|lean))?)?$/i);
+  const m = text.match(/^\/?maxtok(?:\s+(status|lite|full|ultra|off|on|stats|audit|help|tune)(?:\s+(\d{1,3}|apply|undo|safe|lean|eco))?)?$/i);
   if (m) {
     const reply = cli.run([m[1], m[2]].filter(Boolean), { cwd: ev.cwd });
     emit({ decision: 'block', reason: reply });

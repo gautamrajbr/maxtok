@@ -151,6 +151,11 @@ test('tune apply/undo only touches its own keys', () => {
   assert.strictEqual(s.permissions.deny.filter((d) => d === 'WebFetch').length, 1, 'no duplicate deny');
   say('maxtok tune undo');
   assert.deepStrictEqual(read(), original, 'undo keeps the user\'s own deny rules');
+
+  assert.match(say('maxtok tune eco'), /tune "eco" applied/);
+  assert.strictEqual(read().model, 'haiku');
+  say('maxtok tune undo');
+  assert.deepStrictEqual(read(), original, 'undo restores the previous model');
 });
 
 test('hook: read-guard outlines a big file once, then allows', () => {

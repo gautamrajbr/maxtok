@@ -15,7 +15,7 @@ const HELP = `maxtok commands (type them as a normal prompt, they cost 0 tokens)
   maxtok off | on     pause / resume
   maxtok stats [days] tokens saved so far
   maxtok audit        what loads into every turn, and what to cut
-  maxtok tune [safe|lean|eco|undo]  settings a plugin can't set itself
+  maxtok tune [safe|lean|opus|eco|max|undo]  settings a plugin can't set itself
   maxtok help`;
 
 function setLevel(level) {
@@ -238,6 +238,7 @@ function audit(cwd) {
 // Each profile = env keys + tools to deny. Applying one records what it
 // replaced, so "undo" restores exactly that and nothing else.
 const LEAN_DENY = ['Agent', 'Skill', 'WebFetch', 'WebSearch', 'NotebookEdit', 'TodoWrite'];
+const MAX_DENY = ['Skill', 'WebFetch', 'WebSearch', 'NotebookEdit', 'TodoWrite']; // keeps Agent for the advisor
 const PROFILES = {
   safe: {
     env: { SLASH_COMMAND_TOOL_CHAR_BUDGET: '4000' },
@@ -255,6 +256,19 @@ const PROFILES = {
     set: { model: 'haiku' },
     about: 'lean + Haiku as the default model. Bench: 0.04× cost of plain Sonnet (~26×), 11/11 pass incl. 3 hard multi-bug tasks. For big or vague work switch up with /model sonnet or /model opus.',
   },
+  opus: {
+    env: {},
+    deny: LEAN_DENY,
+    effort: 'high',
+    about: 'Stay on Opus, cheaper: lean + effort "high" instead of xhigh/max. Bench: 0.46× cost of plain Opus at xhigh (2.2×), 8/8 pass. Raise effort with /effort for the truly hard problems.',
+  },
+  max: {
+    env: {},
+    deny: MAX_DENY,
+    set: { model: 'haiku' },
+    level: 'ultra',
+    about: 'Maximum: Haiku does the work, the maxtok:advisor agent (Opus) is consulted only for hard calls, ultra level, skills/web/notebook/todo off. Switch up any time with /model opus.',
+  },
 };
 
 function settingsPath() {
@@ -266,6 +280,8 @@ function describeProfiles() {
     .map(([name, p]) => {
       const what = [
         ...Object.entries(p.set || {}).map(([k, v]) => `${k}="${v}"`),
+        ...(p.effort ? [`effort="${p.effort}"`] : []),
+        ...(p.level ? [`maxtok level ${p.level}`] : []),
         ...Object.entries(p.env).map(([k, v]) => `env.${k}="${v}"`),
         ...(p.deny.length ? [`permissions.deny += ${p.deny.join(', ')}`] : []),
       ].join('; ');
@@ -293,11 +309,23 @@ function tune(sub) {
       if (v === null) delete s[k];
       else s[k] = v;
     }
+    if (t.effort) {
+      if (s.effortLevel === t.effort.set) {
+        if (t.effort.top === null) delete s.effortLevel;
+        else s.effortLevel = t.effort.top;
+      }
+      for (const [m, v] of Object.entries(t.effort.models)) {
+        const ms = s.modelSettings && s.modelSettings[m];
+        if (ms && ms.effortLevel === t.effort.set) ms.effortLevel = v;
+      }
+    }
     if (t.added && t.added.length && s.permissions && Array.isArray(s.permissions.deny)) {
       s.permissions.deny = s.permissions.deny.filter((d) => !t.added.includes(d));
     }
     lib.writeJSON(file, s);
-    lib.setState({ tuned: null });
+    const patch = { tuned: null };
+    if (t.level && st.level === t.level.set) patch.level = t.level.prev;
+    lib.setState(patch);
     return `maxtok tune undone in ${file}. Restart Claude Code.`;
   }
   const name = sub === 'apply' ? 'safe' : sub;
@@ -311,6 +339,17 @@ function tune(sub) {
     for (const [k, v] of Object.entries(p.set || {})) {
       record.top[k] = k in s ? s[k] : null;
       s[k] = v;
+    }
+    if (p.effort) {
+      // Global effort plus any per-model effort that would override it.
+      record.effort = { set: p.effort, top: 'effortLevel' in s ? s.effortLevel : null, models: {} };
+      s.effortLevel = p.effort;
+      for (const [m, ms] of Object.entries(s.modelSettings || {})) {
+        if (ms && typeof ms === 'object' && 'effortLevel' in ms) {
+          record.effort.models[m] = ms.effortLevel;
+          ms.effortLevel = p.effort;
+        }
+      }
     }
     s.env = s.env || {};
     for (const [k, v] of Object.entries(p.env)) {
@@ -329,14 +368,19 @@ function tune(sub) {
       }
     }
     lib.writeJSON(file, s);
-    lib.setState({ tuned: record });
+    const patch = { tuned: record };
+    if (p.level) {
+      record.level = { prev: st.level, set: p.level };
+      patch.level = p.level;
+    }
+    lib.setState(patch);
     return `maxtok tune "${name}" applied to ${file}.\n${p.about}\nRestart Claude Code to take effect. Undo: maxtok tune undo`;
   }
   return [
     'maxtok tune — settings a plugin cannot set by itself (one profile at a time):',
     describeProfiles(),
     `Writes only these keys to ${file}; "undo" restores them.`,
-    'Run: maxtok tune safe | lean | eco | undo   ("apply" = safe)',
+    'Run: maxtok tune safe | lean | opus | eco | max | undo   ("apply" = safe)',
   ].join('\n');
 }
 

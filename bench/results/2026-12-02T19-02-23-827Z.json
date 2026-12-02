@@ -1,0 +1,134 @@
+{
+  "model": "haiku",
+  "level": "full",
+  "arms": [
+    "max"
+  ],
+  "tasks": [
+    "noisy-test",
+    "big-file",
+    "log-hunt",
+    "multi-bug",
+    "json-query",
+    "hard-expr",
+    "hard-cache",
+    "hard-csv"
+  ],
+  "reps": 1,
+  "results": [
+    {
+      "task": "noisy-test",
+      "arm": "max",
+      "pass": true,
+      "cost": 0.00915717,
+      "turns": 6,
+      "input": 10,
+      "cacheWrite": 36063,
+      "cacheRead": 138077,
+      "output": 870,
+      "seconds": 13,
+      "denials": 0
+    },
+    {
+      "task": "big-file",
+      "arm": "max",
+      "pass": true,
+      "cost": 0.007956379999999999,
+      "turns": 11,
+      "input": 18,
+      "cacheWrite": 18962,
+      "cacheRead": 321698,
+      "output": 1633,
+      "seconds": 19,
+      "denials": 3
+    },
+    {
+      "task": "log-hunt",
+      "arm": "max",
+      "pass": true,
+      "cost": 0.00509015,
+      "turns": 7,
+      "input": 10,
+      "cacheWrite": 13782,
+      "cacheRead": 157455,
+      "output": 1262,
+      "seconds": 14,
+      "denials": 1
+    },
+    {
+      "task": "multi-bug",
+      "arm": "max",
+      "pass": true,
+      "cost": 0.009334999999999998,
+      "turns": 16,
+      "input": 18,
+      "cacheWrite": 21437,
+      "cacheRead": 341820,
+      "output": 2997,
+      "seconds": 24,
+      "denials": 5
+    },
+    {
+      "task": "json-query",
+      "arm": "max",
+      "pass": true,
+      "cost": 0.00484187,
+      "turns": 4,
+      "input": 8,
+      "cacheWrite": 14096,
+      "cacheRead": 123367,
+      "output": 1317,
+      "seconds": 13,
+      "denials": 1
+    },
+    {
+      "task": "hard-expr",
+      "arm": "max",
+      "pass": true,
+      "cost": 0.00609793,
+      "turns": 8,
+      "input": 10,
+      "cacheWrite": 16929,
+      "cacheRead": 165323,
+      "output": 1859,
+      "seconds": 16,
+      "denials": 0
+    },
+    {
+      "task": "hard-cache",
+      "arm": "max",
+      "pass": true,
+      "cost": 0.00588925,
+      "turns": 7,
+      "input": 10,
+      "cacheWrite": 16007,
+      "cacheRead": 163345,
+      "output": 1851,
+      "seconds": 17,
+      "denials": 0
+    },
+    {
+      "task": "hard-csv",
+      "arm": "max",
+      "pass": true,
+      "cost": 0.0068175200000000005,
+      "turns": 11,
+      "input": 10,
+      "cacheWrite": 18055,
+      "cacheRead": 163562,
+      "output": 2883,
+      "seconds": 20,
+      "denials": 0
+    }
+  ],
+  "summary": {
+    "max": {
+      "runs": 8,
+      "passed": 8,
+      "cost": 0.055185269999999995,
+      "turns": 70,
+      "output": 14672,
+      "cacheRead": 1574647
+    }
+  }
+}

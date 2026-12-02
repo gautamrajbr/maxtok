@@ -56,9 +56,19 @@ const ARMS = {
   maxtok: { plugin: true },
   tuned: { plugin: true, env: { SLASH_COMMAND_TOOL_CHAR_BUDGET: '4000' } },
   lean: { plugin: true, deny: LEAN_DENY },
+  'lean-high': { plugin: true, deny: LEAN_DENY, effort: 'high' },
   'plain-haiku': { model: 'haiku' },
   'lean-haiku': { plugin: true, deny: LEAN_DENY, model: 'haiku' },
   caveman: { caveman: true },
+  'maxtok-haiku': { plugin: true, model: 'haiku' },
+  // = "maxtok tune max": Haiku works, Opus advisor on call, ultra level.
+  max: {
+    plugin: true,
+    model: 'haiku',
+    deny: ['Skill', 'WebFetch', 'WebSearch', 'NotebookEdit', 'TodoWrite'],
+    env: { MAXTOK_LEVEL: 'ultra', MAXTOK_ADVISOR: '1' },
+  },
+  'caveman-haiku': { caveman: true, model: 'haiku' },
 };
 
 function runOne(taskName, arm) {
@@ -79,6 +89,7 @@ function runOne(taskName, arm) {
   ];
   const extraEnv = { ...(spec.env || {}) };
   if (spec.plugin) args.push('--plugin-dir', ROOT);
+  if (spec.effort) args.push('--effort', spec.effort);
   if (spec.deny) {
     const sf = path.join(home, 'bench-settings.json');
     fs.writeFileSync(sf, JSON.stringify({ permissions: { deny: spec.deny } }));
@@ -116,6 +127,7 @@ function runOne(taskName, arm) {
     output: u.output_tokens || 0,
     seconds: Math.round((Date.now() - t0) / 1000),
     denials: (out.permission_denials || []).length,
+    subagents: (out.subagent_stats && out.subagent_stats.spawned) || 0,
     dir,
     error: out.is_error ? String(out.result || out.subtype || '').slice(0, 300) : undefined,
   };

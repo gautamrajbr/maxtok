@@ -125,7 +125,13 @@ test('tune apply/undo only touches its own keys', () => {
   const cfg = path.join(home, 'cfg');
   fs.mkdirSync(cfg);
   const sf = path.join(cfg, 'settings.json');
-  const original = { model: 'opus', env: { KEEP: '1' }, permissions: { deny: ['WebFetch', 'Bash(rm:*)'] } };
+  const original = {
+    model: 'opus',
+    effortLevel: 'xhigh',
+    modelSettings: { 'claude-opus-5-5': { effortLevel: 'xhigh' } },
+    env: { KEEP: '1' },
+    permissions: { deny: ['WebFetch', 'Bash(rm:*)'] },
+  };
   fs.writeFileSync(sf, JSON.stringify(original));
   const say = (prompt) => {
     const r = spawnSync(process.execPath, [HOOK, 'prompt'], {
@@ -156,6 +162,30 @@ test('tune apply/undo only touches its own keys', () => {
   assert.strictEqual(read().model, 'haiku');
   say('maxtok tune undo');
   assert.deepStrictEqual(read(), original, 'undo restores the previous model');
+
+  assert.match(say('maxtok tune max'), /tune "max" applied/);
+  s = read();
+  assert.strictEqual(s.model, 'haiku');
+  assert.ok(!s.permissions.deny.includes('Agent'), 'max keeps Agent for the advisor');
+  assert.match(say('maxtok'), /level: ultra/);
+  say('maxtok tune undo');
+  assert.deepStrictEqual(read(), original);
+  assert.match(say('maxtok'), /level: full/, 'undo restores the level');
+
+  assert.match(say('maxtok tune opus'), /tune "opus" applied/);
+  s = read();
+  assert.strictEqual(s.effortLevel, 'high');
+  assert.strictEqual(s.modelSettings['claude-opus-5-5'].effortLevel, 'high', 'per-model effort overridden too');
+  say('maxtok tune undo');
+  assert.deepStrictEqual(read(), original, 'undo restores both effort levels');
+});
+
+test('rules: advisor hint only for a cheap main model, none when Agent is denied', () => {
+  const { rules } = require('../scripts/rules');
+  assert.match(rules('full', { advisor: true }), /maxtok:advisor/);
+  assert.doesNotMatch(rules('full', {}), /maxtok:advisor/);
+  const lean = rules('full', { noAgent: true, advisor: true });
+  assert.doesNotMatch(lean, /maxtok:(advisor|scout)/);
 });
 
 test('hook: read-guard outlines a big file once, then allows', () => {

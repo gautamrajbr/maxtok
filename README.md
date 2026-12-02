@@ -5,7 +5,7 @@
 Local only. No proxy, no account, no telemetry. Zero dependencies (Node ≥ 18).</p>
 
 <p align="center">
-<b>1.6–1.7× cheaper on the same model</b> · <b>~26× cheaper with <code>maxtok tune eco</code></b> · <b>33/33 bench runs passed</b>
+<b>2.2× cheaper staying on Opus</b> · <b>~50× cheaper than plain Opus with <code>maxtok tune max</code></b> · <b>every bench run passed</b>
 </p>
 
 ---
@@ -51,7 +51,9 @@ A plugin can't change settings by itself, so `maxtok tune` writes them for you, 
 |---|---|---|---|
 | `safe` | caps the skill list (`SLASH_COMMAND_TOOL_CHAR_BUDGET=4000`) | 0.67× cost, 5/5 pass | skills past the cap aren't auto-picked; call them by name |
 | `lean` | denies `Agent, Skill, WebFetch, WebSearch, NotebookEdit, TodoWrite` | **0.59–0.62× cost**, 11/11 pass | no skills, subagents, web or todo list |
-| `eco` | `lean` + Haiku as default model | **0.04× cost (~26×)**, 11/11 pass | for big or vague work, switch up with `/model sonnet` or `/model opus` |
+| `opus` | `lean` + effort `high` (instead of `xhigh`/`max`) | **0.46× of plain Opus (2.2×)**, 8/8 pass | raise effort with `/effort` for the truly hard problems |
+| `eco` | `lean` + Haiku as default model | **0.04× of plain Sonnet (~26×)**, 11/11 pass | for big or vague work, switch up with `/model sonnet` or `/model opus` |
+| `max` | Haiku does the work, `maxtok:advisor` (Opus) on call for hard decisions, level `ultra` | **0.02× of plain Opus (~50×)**, 8/8 pass | same as `eco`; the advisor costs Opus prices when it is called |
 
 ## Commands (0 tokens)
 
@@ -96,10 +98,28 @@ Claude Code 2.1.334, headless `claude -p`, cost = Claude Code's own `total_cost_
 | plain Haiku | $0.057 | 0.06× | 6/6 |
 | maxtok + `eco` | $0.033 | **0.04×** | 6/6 |
 
-**Head-to-head, plugin only, no tune** (everyday tasks, 1 run each): plain $0.780 · **maxtok $0.685 (0.88×)** · caveman 5.1.0 $0.734 (0.94×). All 5/5.
+**Opus 5.5 at effort `xhigh`** (all 8 tasks above, 1 run each):
+
+| Arm | Cost | vs plain Opus | Pass |
+|---|---|---|---|
+| plain Opus | $2.739 | 1.00× | 8/8 |
+| maxtok (plugin only) | $2.238 | 0.82× | 8/8 |
+| maxtok + `lean` | $1.459 | 0.53× | 8/8 |
+| maxtok + `opus` (lean + effort high) | $1.270 | **0.46×** | 8/8 |
+| maxtok + `max` (Haiku + Opus advisor) | $0.055 | **0.02× (~50×)** | 8/8 |
+
+**Head-to-head with caveman 5.1.0, plugin only, no tune:**
+
+| Model | plain | maxtok | caveman |
+|---|---|---|---|
+| Sonnet (5 tasks) | $0.780 | **$0.685 (0.88×)** | $0.734 (0.94×) |
+| Haiku (8 tasks) | $0.0782 | **$0.0670 (0.86×)** | $0.0705 (0.90×) |
+
+All arms passed every task.
 
 **Read this honestly:**
-- The biggest jump is the model: Haiku alone is ~16× cheaper than Sonnet here. maxtok's own effect on the same model is ~1.6–1.7× (`lean`), and it stacks on top of the model choice.
+- The biggest jump is the model: Haiku alone is ~16× cheaper than Sonnet here. maxtok's own effect on one model is ~1.7× on Sonnet and ~2.2× on Opus, and it stacks on top of the model choice.
+- In the `max` run Haiku solved every task without calling the Opus advisor, so the advisor's value on harder work is not measured yet.
 - The tasks are small, single-repo bug fixes. Haiku passed all of them, including the "hard" ones, but large refactors, design work or vague requirements may still need Sonnet or Opus. `eco` makes switching up one `/model` away.
 - 1–2 runs per task; run-to-run noise is real (the plugin-only arm ranged 0.76×–0.90× across rounds).
 - Run it yourself:
@@ -109,7 +129,7 @@ node bench/selfcheck.js                                   # free: fixtures are f
 node bench/run.js --arms plain,lean,lean-haiku --tasks all  # real runs, costs tokens
 ```
 
-Arms: `plain, maxtok, tuned, lean, plain-haiku, lean-haiku, caveman` (`--caveman <plugin dir>`). Tasks: `easy`, `hard`, `all`, or names.
+Arms: `plain, maxtok, tuned, lean, lean-high, plain-haiku, maxtok-haiku, lean-haiku, max, caveman, caveman-haiku` (`--caveman <plugin dir>`). Tasks: `easy`, `hard`, `all`, or names.
 
 ## Safety
 
@@ -125,7 +145,7 @@ Arms: `plain, maxtok, tuned, lean, plain-haiku, lean-haiku, caveman` (`--caveman
 .claude-plugin/   plugin.json, marketplace.json, icon
 hooks/hooks.json  SessionStart, UserPromptSubmit, PreToolUse(Read), PostToolUse(Bash|PowerShell), PreCompact
 scripts/          hook.js (entry), shrink.js, outline.js, rules.js, cli.js, lib.js
-agents/scout.md   cheap search agent
+agents/           scout (Haiku search), advisor (Opus, for hard calls)
 bench/            fixtures (easy + hard), runner, self-check, results
 test/             node --test suite
 ```

@@ -27,11 +27,14 @@ function sessionStart() {
   lib.cleanup();
   const st = lib.getState();
   if (st.level === 'off') return;
-  // Skip the scout hint when the Agent tool is denied (maxtok tune lean/eco).
+  // Agent denied (tune lean/eco): drop agent hints. Cheap main model: point at the Opus advisor.
   const settingsFile = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(require('node:os').homedir(), '.claude'), 'settings.json');
-  const deny = ((lib.readJSON(settingsFile, {}) || {}).permissions || {}).deny || [];
+  const settings = lib.readJSON(settingsFile, {}) || {};
+  const deny = (settings.permissions || {}).deny || [];
+  const model = String(process.env.ANTHROPIC_MODEL || settings.model || '');
+  const opts = { noAgent: deny.includes('Agent'), advisor: /haiku/i.test(model) || process.env.MAXTOK_ADVISOR === '1' };
   const out = {
-    hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: rules(st.level, { noAgent: deny.includes('Agent') }) },
+    hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: rules(st.level, opts) },
   };
   // One-time tip for the user (systemMessage is shown to the user, not sent to Claude).
   if (!st.welcomed) {
@@ -45,7 +48,7 @@ function sessionStart() {
 function prompt(ev) {
   const text = String(ev.prompt || '').trim();
   // Only exact commands, so a normal prompt that starts with "maxtok" still reaches Claude.
-  const m = text.match(/^\/?maxtok(?:\s+(status|lite|full|ultra|off|on|stats|audit|help|tune)(?:\s+(\d{1,3}|apply|undo|safe|lean|eco))?)?$/i);
+  const m = text.match(/^\/?maxtok(?:\s+(status|lite|full|ultra|off|on|stats|audit|help|tune)(?:\s+(\d{1,3}|apply|undo|safe|lean|opus|eco|max))?)?$/i);
   if (m) {
     const reply = cli.run([m[1], m[2]].filter(Boolean), { cwd: ev.cwd });
     emit({ decision: 'block', reason: reply });

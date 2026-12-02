@@ -18,9 +18,16 @@ const TALK = {
   ultra: '- Telegraphic. Max ~3 lines of prose unless code is needed. Symbols OK (→ = ✓ ✗). No explanations unless asked. Code, paths, commands, errors exact.',
 };
 
+const ADVISOR =
+  '- Hard call (design choice, bug unfixed after 2 tries, risky/wide change, unclear ask): consult the maxtok:advisor agent (Opus) with a tight brief, then do the work yourself.';
+
+// opts.noAgent: Agent tool is denied, so drop agent hints.
+// opts.advisor: main model is a cheap one, so point it at the Opus advisor.
 function rules(level, opts = {}) {
   if (level === 'off' || !TALK[level]) return '';
-  const work = opts.noAgent ? WORK.split('\n').filter((l) => !l.includes('maxtok:scout')).join('\n') : WORK;
+  let work = WORK;
+  if (opts.noAgent) work = work.split('\n').filter((l) => !l.includes('maxtok:scout')).join('\n');
+  else if (opts.advisor) work += `\n${ADVISOR}`;
   return `[maxtok ${level}] Rules for every reply:\n${TALK[level]}\n${work}`;
 }
 

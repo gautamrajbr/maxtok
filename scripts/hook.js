@@ -40,7 +40,7 @@ function sessionStart() {
 function prompt(ev) {
   const text = String(ev.prompt || '').trim();
   // Only exact commands, so a normal prompt that starts with "maxtok" still reaches Claude.
-  const m = text.match(/^\/?maxtok(?:\s+(status|lite|full|ultra|off|on|stats|audit|help|tune)(?:\s+(\d{1,3}|apply|undo))?)?$/i);
+  const m = text.match(/^\/?maxtok(?:\s+(status|lite|full|ultra|off|on|stats|audit|help|tune)(?:\s+(\d{1,3}|apply|undo|safe|lean))?)?$/i);
   if (m) {
     const reply = cli.run([m[1], m[2]].filter(Boolean), { cwd: ev.cwd });
     emit({ decision: 'block', reason: reply });

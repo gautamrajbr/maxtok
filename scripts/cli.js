@@ -15,7 +15,7 @@ const HELP = `maxtok commands (type them as a normal prompt, they cost 0 tokens)
   maxtok off | on     pause / resume
   maxtok stats [days] tokens saved so far
   maxtok audit        what loads into every turn, and what to cut
-  maxtok tune [apply|undo]  settings a plugin can't set itself (skill-list cap)
+  maxtok tune [safe|lean|undo]  settings a plugin can't set itself
   maxtok help`;
 
 function setLevel(level) {
@@ -234,51 +234,94 @@ function audit(cwd) {
 }
 
 // ---------- tune: settings a plugin cannot ship itself ----------
-// Each entry was measured with bench-style runs; see README.
-const TUNE_ENV = { SLASH_COMMAND_TOOL_CHAR_BUDGET: '4000' };
+// Profiles were measured with bench/run.js; see README.
+// Each profile = env keys + tools to deny. Applying one records what it
+// replaced, so "undo" restores exactly that and nothing else.
+const LEAN_DENY = ['Agent', 'Skill', 'WebFetch', 'WebSearch', 'NotebookEdit', 'TodoWrite'];
+const PROFILES = {
+  safe: {
+    env: { SLASH_COMMAND_TOOL_CHAR_BUDGET: '4000' },
+    deny: [],
+    about: 'Caps the skill list sent every turn (~7k fewer tokens/turn). Bench: 0.67× cost on Sonnet, 5/5 pass. Skills past the cap are not auto-picked; call them by name.',
+  },
+  lean: {
+    env: {},
+    deny: LEAN_DENY,
+    about: `Removes ${LEAN_DENY.join(', ')} from context (~20k fewer tokens/turn). Bench: 0.59× cost on Sonnet, 5/5 pass. Lost: skills, subagents (incl. maxtok:scout), web, todo list.`,
+  },
+};
 
 function settingsPath() {
   return path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'settings.json');
 }
 
+function describeProfiles() {
+  return Object.entries(PROFILES)
+    .map(([name, p]) => {
+      const what = [
+        ...Object.entries(p.env).map(([k, v]) => `env.${k}="${v}"`),
+        ...(p.deny.length ? [`permissions.deny += ${p.deny.join(', ')}`] : []),
+      ].join('; ');
+      return `  ${name.padEnd(5)} ${what}\n        ${p.about}`;
+    })
+    .join('\n');
+}
+
 function tune(sub) {
   const file = settingsPath();
-  const s = lib.readJSON(file, null);
   const st = lib.getState();
-  const plan = Object.entries(TUNE_ENV).map(([k, v]) => `  env.${k} = "${v}"`).join('\n');
-  if (sub === 'apply') {
-    if (!s) return `maxtok: cannot read ${file}; nothing changed.`;
-    const prev = st.tuned || {};
-    s.env = s.env || {};
-    for (const [k, v] of Object.entries(TUNE_ENV)) {
-      if (!(k in prev)) prev[k] = k in s.env ? s.env[k] : null;
-      s.env[k] = v;
-    }
-    lib.writeJSON(file, s);
-    lib.setState({ tuned: prev });
-    return `maxtok tune applied to ${file}:\n${plan}\nRestart Claude Code to take effect. Undo: maxtok tune undo`;
-  }
   if (sub === 'undo') {
-    const prev = st.tuned;
-    if (!prev || !s) return 'maxtok: nothing to undo.';
+    const t = st.tuned;
+    const s = lib.readJSON(file, null);
+    if (!t || !s) return 'maxtok: nothing to undo.';
     s.env = s.env || {};
-    for (const [k, v] of Object.entries(prev)) {
-      if (s.env[k] !== TUNE_ENV[k]) continue; // changed by someone else since: leave it
+    for (const [k, v] of Object.entries(t.env || {})) {
+      if (s.env[k] !== t.set.env[k]) continue; // changed by someone else since: leave it
       if (v === null) delete s.env[k];
       else s.env[k] = v;
     }
     if (!Object.keys(s.env).length) delete s.env;
+    if (t.added && t.added.length && s.permissions && Array.isArray(s.permissions.deny)) {
+      s.permissions.deny = s.permissions.deny.filter((d) => !t.added.includes(d));
+    }
     lib.writeJSON(file, s);
     lib.setState({ tuned: null });
     return `maxtok tune undone in ${file}. Restart Claude Code.`;
   }
+  const name = sub === 'apply' ? 'safe' : sub;
+  const p = PROFILES[name];
+  if (sub === 'apply' || p) {
+    if (!p) return `maxtok: unknown profile "${sub}".`;
+    if (st.tuned) return `maxtok: profile "${st.tuned.profile}" is applied. Run "maxtok tune undo" first.`;
+    const s = lib.readJSON(file, null);
+    if (!s) return `maxtok: cannot read ${file}; nothing changed.`;
+    const record = { profile: name, env: {}, added: [], set: { env: p.env } };
+    s.env = s.env || {};
+    for (const [k, v] of Object.entries(p.env)) {
+      record.env[k] = k in s.env ? s.env[k] : null;
+      s.env[k] = v;
+    }
+    if (!Object.keys(s.env).length) delete s.env;
+    if (p.deny.length) {
+      s.permissions = s.permissions || {};
+      const deny = (s.permissions.deny = s.permissions.deny || []);
+      for (const d of p.deny) {
+        if (!deny.includes(d)) {
+          deny.push(d);
+          record.added.push(d);
+        }
+      }
+    }
+    lib.writeJSON(file, s);
+    lib.setState({ tuned: record });
+    return `maxtok tune "${name}" applied to ${file}.\n${p.about}\nRestart Claude Code to take effect. Undo: maxtok tune undo`;
+  }
   return [
-    'maxtok tune — settings a plugin cannot set by itself:',
-    plan,
-    '  Caps the skill list Claude sees each turn: ~7k fewer tokens per turn (measured 42k → 35k).',
-    '  Trade-off: skills past the cap are not auto-picked by Claude; you can still invoke them by name.',
-    `Writes to ${file} (only these keys; undo restores them).`,
-    'Run: maxtok tune apply   |   maxtok tune undo',
+    'maxtok tune — settings a plugin cannot set by itself (one profile at a time):',
+    describeProfiles(),
+    `Writes only these keys to ${file}; "undo" restores them.`,
+    'Run: maxtok tune safe | maxtok tune lean | maxtok tune undo   ("apply" = safe)',
+    'Biggest lever of all: model. On routine tasks Haiku cost 0.06× Sonnet in the bench and passed 5/5. Use /model to switch per task.',
   ].join('\n');
 }
 

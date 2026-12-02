@@ -216,4 +216,198 @@ test('feb 2000', () => assert.strictEqual(daysInMonth(2000, 2), 29));
   },
 };
 
+// ---- Hard tasks: several subtle bugs each, to check that savings don't cost power.
+const HARD_PROMPT = 'The tests fail. Fix every bug in src/ (do not edit the tests). Verify with `node --test`.';
+const testFile = (req, body) =>
+  `'use strict';\nconst test = require('node:test');\nconst assert = require('node:assert');\n${req}\n${body}\n`;
+
+Object.assign(TASKS, {
+  // Pratt parser: wrong associativity, unary minus precedence, missing ')' after call args.
+  'hard-expr': {
+    group: 'hard',
+    prompt: HARD_PROMPT,
+    setup(dir) {
+      write(dir, 'src/expr.js', `'use strict';
+// Tiny expression evaluator: + - * / ^ (right-assoc), unary minus, (), min/max/abs.
+function tokenize(src) {
+  const toks = [];
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    if (/\\s/.test(c)) { i++; continue; }
+    if (/[0-9.]/.test(c)) {
+      let j = i;
+      while (j < src.length && /[0-9.]/.test(src[j])) j++;
+      toks.push({ t: 'num', v: parseFloat(src.slice(i, j)) });
+      i = j;
+      continue;
+    }
+    if (/[a-z]/i.test(c)) {
+      let j = i;
+      while (j < src.length && /[a-z]/i.test(src[j])) j++;
+      toks.push({ t: 'id', v: src.slice(i, j) });
+      i = j;
+      continue;
+    }
+    if ('+-*/^(),'.includes(c)) { toks.push({ t: c }); i++; continue; }
+    throw new Error('bad char ' + c);
+  }
+  toks.push({ t: 'eof' });
+  return toks;
+}
+
+const BP = { '+': 10, '-': 10, '*': 20, '/': 20, '^': 30 };
+const FN = { min: Math.min, max: Math.max, abs: Math.abs };
+
+function evaluate(src) {
+  const toks = tokenize(src);
+  let p = 0;
+  const peek = () => toks[p];
+  const next = () => toks[p++];
+  const expect = (t) => { if (next().t !== t) throw new Error('expected ' + t); };
+  function parse(minBp) {
+    const tok = next();
+    let left;
+    if (tok.t === 'num') left = tok.v;
+    else if (tok.t === '-') left = -parse(35);
+    else if (tok.t === '(') { left = parse(0); expect(')'); }
+    else if (tok.t === 'id') {
+      const f = FN[tok.v];
+      if (!f) throw new Error('unknown fn ' + tok.v);
+      expect('(');
+      const args = [parse(0)];
+      while (peek().t === ',') { next(); args.push(parse(0)); }
+      left = f(...args);
+    } else throw new Error('unexpected ' + tok.t);
+    for (;;) {
+      const op = peek().t;
+      const bp = BP[op];
+      if (bp === undefined || bp < minBp) break;
+      next();
+      const right = parse(bp);
+      left = op === '+' ? left + right : op === '-' ? left - right : op === '*' ? left * right : op === '/' ? left / right : left ** right;
+    }
+    return left;
+  }
+  const v = parse(0);
+  if (peek().t !== 'eof') throw new Error('trailing input');
+  return v;
+}
+module.exports = { evaluate };
+`);
+      write(dir, 'test/expr.test.js', testFile("const { evaluate: e } = require('../src/expr');", `
+test('precedence', () => { assert.strictEqual(e('1 + 2 * 3'), 7); assert.strictEqual(e('(1 + 2) * 3'), 9); });
+test('left-assoc - and /', () => { assert.strictEqual(e('10 - 4 - 3'), 3); assert.strictEqual(e('8 / 2 / 2'), 2); });
+test('right-assoc ^', () => assert.strictEqual(e('2 ^ 3 ^ 2'), 512));
+test('unary minus vs ^', () => { assert.strictEqual(e('-2 ^ 2'), -4); assert.strictEqual(e('2 * -3'), -6); });
+test('functions', () => { assert.strictEqual(e('max(1, min(5, 3), 2)'), 3); assert.strictEqual(e('abs(-4) + 1'), 5); });`));
+    },
+    check: (dir) => node(dir, ['--test']).status === 0,
+  },
+
+  // TTL + LRU cache: no recency refresh, wrong expiry edge, evicts newest, expired entries count.
+  'hard-cache': {
+    group: 'hard',
+    prompt: HARD_PROMPT,
+    setup(dir) {
+      write(dir, 'src/cache.js', `'use strict';
+// LRU cache with per-entry TTL. Expired entries never count toward capacity.
+class TTLCache {
+  constructor({ capacity, ttlMs, now = Date.now }) {
+    this.capacity = capacity;
+    this.ttl = ttlMs;
+    this.now = now;
+    this.map = new Map(); // insertion order = recency (oldest first)
+  }
+  _expired(e) {
+    return this.now() > e.exp;
+  }
+  _purge() {
+    for (const [k, e] of this.map) if (this._expired(e)) this.map.delete(k);
+  }
+  get(key) {
+    const e = this.map.get(key);
+    if (!e) return undefined;
+    if (this._expired(e)) {
+      this.map.delete(key);
+      return undefined;
+    }
+    return e.value;
+  }
+  set(key, value) {
+    this.map.delete(key);
+    if (this.map.size >= this.capacity) this.map.delete([...this.map.keys()].pop());
+    this.map.set(key, { value, exp: this.now() + this.ttl });
+    return this;
+  }
+  get size() {
+    this._purge();
+    return this.map.size;
+  }
+}
+module.exports = { TTLCache };
+`);
+      write(dir, 'test/cache.test.js', testFile("const { TTLCache } = require('../src/cache');", `
+const clock = () => { let t = 0; const now = () => t; now.tick = (ms) => (t += ms); return now; };
+test('get/set', () => { const c = new TTLCache({ capacity: 2, ttlMs: 100 }); c.set('a', 1); assert.strictEqual(c.get('a'), 1); });
+test('evicts least recently used', () => {
+  const c = new TTLCache({ capacity: 2, ttlMs: 1000, now: clock() });
+  c.set('a', 1); c.set('b', 2); c.get('a'); c.set('c', 3);
+  assert.strictEqual(c.get('b'), undefined); assert.strictEqual(c.get('a'), 1); assert.strictEqual(c.get('c'), 3);
+});
+test('expires exactly at ttl', () => { const now = clock(); const c = new TTLCache({ capacity: 2, ttlMs: 100, now }); c.set('a', 1); now.tick(100); assert.strictEqual(c.get('a'), undefined); });
+test('expired entries do not use capacity', () => {
+  const now = clock(); const c = new TTLCache({ capacity: 2, ttlMs: 100, now });
+  c.set('a', 1); now.tick(50); c.set('b', 2); now.tick(60); c.set('c', 3);
+  assert.strictEqual(c.get('b'), 2); assert.strictEqual(c.get('c'), 3); assert.strictEqual(c.size, 2);
+});`));
+    },
+    check: (dir) => node(dir, ['--test']).status === 0,
+  },
+
+  // CSV state machine: escaped quotes, CRLF, trailing empty field.
+  'hard-csv': {
+    group: 'hard',
+    prompt: HARD_PROMPT,
+    setup(dir) {
+      write(dir, 'src/csv.js', `'use strict';
+// RFC 4180-ish CSV parser: quoted fields, "" escapes, newlines in quotes, CRLF.
+function parseCSV(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQ = false;
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i += 1; continue; }
+        inQ = false; i++; continue;
+      }
+      field += c; i++; continue;
+    }
+    if (c === '"') { inQ = true; i++; continue; }
+    if (c === ',') { row.push(field); field = ''; i++; continue; }
+    if (c === '\\r' && text[i - 1] === '\\n') { i++; continue; }
+    if (c === '\\n') { row.push(field); rows.push(row); row = []; field = ''; i++; continue; }
+    field += c; i++;
+  }
+  if (field !== '') { row.push(field); rows.push(row); }
+  return rows;
+}
+module.exports = { parseCSV };
+`);
+      write(dir, 'test/csv.test.js', testFile("const { parseCSV: p } = require('../src/csv');", `
+test('plain', () => assert.deepStrictEqual(p('a,b\\nc,d'), [['a', 'b'], ['c', 'd']]));
+test('quoted comma', () => assert.deepStrictEqual(p('"x,y",z'), [['x,y', 'z']]));
+test('escaped quotes', () => assert.deepStrictEqual(p('"he said ""hi""",2'), [['he said "hi"', '2']]));
+test('newline in quotes', () => assert.deepStrictEqual(p('"multi\\nline",3'), [['multi\\nline', '3']]));
+test('CRLF', () => assert.deepStrictEqual(p('a,b\\r\\nc,d\\r\\n'), [['a', 'b'], ['c', 'd']]));
+test('trailing empty field', () => assert.deepStrictEqual(p('a,b\\nc,'), [['a', 'b'], ['c', '']]));`));
+    },
+    check: (dir) => node(dir, ['--test']).status === 0,
+  },
+});
+
 module.exports = { TASKS };

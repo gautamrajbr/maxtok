@@ -125,29 +125,32 @@ test('tune apply/undo only touches its own keys', () => {
   const cfg = path.join(home, 'cfg');
   fs.mkdirSync(cfg);
   const sf = path.join(cfg, 'settings.json');
-  fs.writeFileSync(sf, JSON.stringify({ model: 'opus', env: { KEEP: '1' } }));
-  const env0 = { ...process.env };
-  process.env.CLAUDE_CONFIG_DIR = cfg;
-  try {
+  const original = { model: 'opus', env: { KEEP: '1' }, permissions: { deny: ['WebFetch', 'Bash(rm:*)'] } };
+  fs.writeFileSync(sf, JSON.stringify(original));
+  const say = (prompt) => {
     const r = spawnSync(process.execPath, [HOOK, 'prompt'], {
-      input: JSON.stringify({ prompt: 'maxtok tune apply' }),
-      env: { ...process.env, MAXTOK_HOME: home, MAXTOK_LEVEL: '' },
+      input: JSON.stringify({ prompt }),
+      env: { ...process.env, MAXTOK_HOME: home, MAXTOK_LEVEL: '', CLAUDE_CONFIG_DIR: cfg },
       encoding: 'utf8',
     });
-    assert.match(JSON.parse(r.stdout).reason, /tune applied/);
-    let s = JSON.parse(fs.readFileSync(sf, 'utf8'));
-    assert.strictEqual(s.env.SLASH_COMMAND_TOOL_CHAR_BUDGET, '4000');
-    assert.strictEqual(s.env.KEEP, '1');
-    spawnSync(process.execPath, [HOOK, 'prompt'], {
-      input: JSON.stringify({ prompt: 'maxtok tune undo' }),
-      env: { ...process.env, MAXTOK_HOME: home, MAXTOK_LEVEL: '' },
-      encoding: 'utf8',
-    });
-    s = JSON.parse(fs.readFileSync(sf, 'utf8'));
-    assert.deepStrictEqual(s, { model: 'opus', env: { KEEP: '1' } });
-  } finally {
-    process.env = env0;
-  }
+    return JSON.parse(r.stdout).reason;
+  };
+  const read = () => JSON.parse(fs.readFileSync(sf, 'utf8'));
+
+  assert.match(say('maxtok tune apply'), /tune "safe" applied/);
+  let s = read();
+  assert.strictEqual(s.env.SLASH_COMMAND_TOOL_CHAR_BUDGET, '4000');
+  assert.strictEqual(s.env.KEEP, '1');
+  assert.match(say('maxtok tune lean'), /Run "maxtok tune undo" first/);
+  assert.match(say('maxtok tune undo'), /undone/);
+  assert.deepStrictEqual(read(), original);
+
+  assert.match(say('maxtok tune lean'), /tune "lean" applied/);
+  s = read();
+  assert.ok(s.permissions.deny.includes('Skill') && s.permissions.deny.includes('Agent'));
+  assert.strictEqual(s.permissions.deny.filter((d) => d === 'WebFetch').length, 1, 'no duplicate deny');
+  say('maxtok tune undo');
+  assert.deepStrictEqual(read(), original, 'undo keeps the user\'s own deny rules');
 });
 
 test('hook: read-guard outlines a big file once, then allows', () => {

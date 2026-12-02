@@ -33,31 +33,58 @@ function claudeBin() {
 }
 
 const arms = arg('arms', 'plain,maxtok').split(',');
-const taskNames = arg('tasks', 'all') === 'all' ? Object.keys(TASKS) : arg('tasks').split(',');
+const taskArg = arg('tasks', 'easy');
+const taskNames =
+  taskArg === 'all'
+    ? Object.keys(TASKS)
+    : taskArg === 'easy' || taskArg === 'hard'
+      ? Object.keys(TASKS).filter((n) => (TASKS[n].group || 'easy') === taskArg)
+      : taskArg.split(',');
 const model = arg('model', 'sonnet');
 const reps = Number(arg('reps', '1'));
 const level = arg('level', 'full');
 const cavemanDir = arg('caveman', process.env.CAVEMAN_DIR || '');
 const BIN = claudeBin();
 
+// Tools the "lean" profile removes from context (measured ~21k fewer fixed tokens).
+const LEAN_DENY = ['Agent', 'Skill', 'WebFetch', 'WebSearch', 'NotebookEdit', 'TodoWrite', 'PowerShell'];
+
+// Arm definitions. plugin = load maxtok; env = extra env; deny = tools removed via
+// --settings; model = override the --model flag.
+const ARMS = {
+  plain: {},
+  maxtok: { plugin: true },
+  tuned: { plugin: true, env: { SLASH_COMMAND_TOOL_CHAR_BUDGET: '4000' } },
+  lean: { plugin: true, deny: LEAN_DENY },
+  'plain-haiku': { model: 'haiku' },
+  'lean-haiku': { plugin: true, deny: LEAN_DENY, model: 'haiku' },
+  caveman: { caveman: true },
+};
+
 function runOne(taskName, arm) {
   const task = TASKS[taskName];
+  const spec = ARMS[arm];
+  if (!spec) throw new Error(`unknown arm ${arm}; known: ${Object.keys(ARMS).join(', ')}`);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `maxtok-bench-${taskName}-`));
   task.setup.call(task, dir);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'maxtok-home-'));
   const args = [
     '-p',
     '--output-format', 'json',
-    '--model', model,
+    '--model', spec.model || model,
     '--permission-mode', 'acceptEdits',
     '--max-turns', '40',
     '--no-session-persistence',
     '--allowedTools', 'Read', 'Edit', 'Write', 'Grep', 'Glob', 'Bash(node:*)', 'Bash(node *)', 'PowerShell(node:*)', 'PowerShell(node *)',
   ];
-  const extraEnv = {};
-  if (arm === 'maxtok' || arm === 'tuned') args.push('--plugin-dir', ROOT);
-  if (arm === 'tuned') extraEnv.SLASH_COMMAND_TOOL_CHAR_BUDGET = '4000'; // what "maxtok tune apply" sets
-  if (arm === 'caveman') {
+  const extraEnv = { ...(spec.env || {}) };
+  if (spec.plugin) args.push('--plugin-dir', ROOT);
+  if (spec.deny) {
+    const sf = path.join(home, 'bench-settings.json');
+    fs.writeFileSync(sf, JSON.stringify({ permissions: { deny: spec.deny } }));
+    args.push('--settings', sf);
+  }
+  if (spec.caveman) {
     if (!cavemanDir) throw new Error('caveman arm needs --caveman <plugin dir>');
     args.push('--plugin-dir', cavemanDir);
   }

@@ -15,7 +15,7 @@ const HELP = `maxtok commands (type them as a normal prompt, they cost 0 tokens)
   maxtok off | on     pause / resume
   maxtok stats [days] tokens saved so far
   maxtok audit        what loads into every turn, and what to cut
-  maxtok tune [safe|lean|opus|eco|max|undo]  settings a plugin can't set itself
+  maxtok tune [safe|lean|opus|sonnet|eco|max|undo]  settings a plugin can't set itself
   maxtok help`;
 
 function setLevel(level) {
@@ -219,7 +219,7 @@ function audit(cwd) {
   const connectorsOff = String((settings.env || {}).ENABLE_CLAUDEAI_MCP_SERVERS || process.env.ENABLE_CLAUDEAI_MCP_SERVERS || '') === 'false';
   lines.push(`  mcp     claude.ai connectors: ${connectorsOff ? 'off' : 'on'}`);
   if (!connectorsOff) {
-    tips.push('claude.ai connectors plus the built-in artifact tools can load ~12k tokens per turn. "maxtok tune lean|opus|eco|max" turns them off (measured: 43k → 14k fixed tokens with the rest of lean).');
+    tips.push('claude.ai connectors plus the built-in artifact tools can load ~12k tokens per turn. "maxtok tune lean|opus|sonnet|eco|max" turns them off (measured: 43k → 14k fixed tokens with the rest of lean).');
   }
 
   const effort = settings.effortLevel;
@@ -297,6 +297,13 @@ const PROFILES = {
     effort: 'high',
     about: `Stay on Opus, cheaper: lean + effort "high" instead of xhigh/max. Bench: 0.32× cost of plain Opus at xhigh (3.1×), 8/8 pass. Raise effort with /effort for the truly hard problems. ${TRIM_NOTE}`,
   },
+  sonnet: {
+    env: TRIM_ENV,
+    deny: [...LEAN_DENY, ...trimDeny()],
+    set: { model: 'sonnet' },
+    effort: 'high',
+    about: `Sonnet as the default model, lean + effort "high". Bench (lean on Sonnet, before the trim): 0.59-0.62× of plain Sonnet, all pass. Middle ground: cheaper than Opus, stronger than Haiku. ${TRIM_NOTE}`,
+  },
   max: {
     env: TRIM_ENV,
     deny: [...MAX_DENY, ...trimDeny()],
@@ -322,7 +329,7 @@ function describeProfiles() {
           ? [`permissions.deny += ${p.deny.filter((d) => !ARTIFACT_EAGER.includes(d)).concat(p.deny.some((d) => ARTIFACT_EAGER.includes(d)) ? ['7 artifact tools'] : []).join(', ')}`]
           : []),
       ].join('; ');
-      return `  ${name.padEnd(5)} ${what}\n        ${p.about}`;
+      return `  ${name.padEnd(6)} ${what}\n        ${p.about}`;
     })
     .join('\n');
 }
@@ -417,7 +424,7 @@ function tune(sub) {
     'maxtok tune — settings a plugin cannot set by itself (one profile at a time):',
     describeProfiles(),
     `Writes only these keys to ${file}; "undo" restores them.`,
-    'Run: maxtok tune safe | lean | opus | eco | max | undo   ("apply" = safe)',
+    'Run: maxtok tune safe | lean | opus | sonnet | eco | max | undo   ("apply" = safe)',
   ].join('\n');
 }
 

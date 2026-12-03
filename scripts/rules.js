@@ -2,6 +2,8 @@
 // The always-on rules injected at session start. Kept tiny on purpose:
 // these tokens ride along on every turn, so every word must pay for itself.
 
+const UI = require('node:path').join(__dirname, 'ui.js').replace(/\\/g, '/');
+
 const WORK = [
   '- Batch independent tool calls in one turn. Plan, then act; no aimless exploring.',
   '- Find before read: Grep/Glob first, then Read only the needed line ranges. Do not re-read files you just wrote.',
@@ -9,6 +11,7 @@ const WORK = [
   '- Verify with the narrowest check that proves it, then stop.',
   '- maxtok shortens long tool output; the footer gives the full log path. Grep that file if you need more.',
   '- For broad "where is X / how does Y work" sweeps, use the maxtok:scout agent.',
+  `- UI/layout/styling bug on a running page: run \`node "${UI}" <url> [css-selector] [--mobile]\` for errors, layout problems, element map and the CSS rules (file:line) hitting the element. Use it instead of curl'ing HTML or reading whole CSS files.`,
   '- Security warnings and destructive steps: full, clear sentences.',
 ].join('\n');
 

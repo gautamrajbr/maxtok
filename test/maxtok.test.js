@@ -205,3 +205,82 @@ test('hook: read-guard outlines a big file once, then allows', () => {
   const ranged = { ...ev, session_id: 's2', tool_input: { file_path: file, offset: 10, limit: 20 } };
   assert.strictEqual(runHook('read-guard', ranged, home), null, 'ranged read allowed');
 });
+
+// ---------- maxtok ui ----------
+const ui = require('../scripts/ui');
+
+test('rules: point Claude at the ui tool with a real path', () => {
+  const { rules } = require('../scripts/rules');
+  const m = rules('full', {}).match(/node "([^"]+ui\.js)"/);
+  assert.ok(m, 'ui rule present');
+  assert.ok(fs.existsSync(m[1]), 'path in rule exists');
+});
+
+test('ui: source map lookup (plain + index map) and path cleanup', () => {
+  assert.deepStrictEqual(ui.vlq('yBAEA'), [25, 0, 2, 0]);
+  const map = { sources: ['webpack://_N_E/./src/a.css'], mappings: 'AAUA;AAUA;AAUA,yBAEA' };
+  assert.deepStrictEqual(ui.lookup(map, 1, 0), { source: 'webpack://_N_E/./src/a.css', line: 21 });
+  assert.strictEqual(ui.lookup(map, 2, 30).line, 33, 'later segment on the same line');
+  assert.strictEqual(ui.lookup(map, 2, 3).line, 31);
+  const index = { sections: [{ offset: { line: 0, column: 0 }, map: { sources: ['x'], mappings: 'AAAA' } }, { offset: { line: 5, column: 0 }, map }] };
+  assert.strictEqual(ui.lookup(index, 6, 0).line, 21);
+  assert.strictEqual(ui.cleanSource('webpack://_N_E/./src/a.css'), 'src/a.css');
+  assert.strictEqual(ui.cleanSource('turbopack:///[project]/src/b.css'), 'src/b.css');
+  assert.strictEqual(ui.cleanSource('file:///C:/repo/src/c.css', 'C:\\repo'), 'src/c.css');
+});
+
+test('ui: cascade marks overridden declarations', () => {
+  const e = ui.markWinners([
+    { where: 'a.css:1', sel: '.x', props: [{ name: 'color', value: 'red', important: true }, { name: 'width', value: '1px' }] },
+    { where: 'a.css:9', sel: '.y .x', props: [{ name: 'color', value: 'blue' }, { name: 'width', value: '2px' }] },
+  ]).map(ui.formatRule);
+  assert.deepStrictEqual(e, ['a.css:1 .x { color: red !important; -width: 1px }', 'a.css:9 .y .x { -color: blue; width: 2px }']);
+});
+
+test('ui: live page check finds the planted bugs', { skip: !ui.findBrowser() && 'no Chrome/Edge installed', timeout: 60000 }, async () => {
+  const http = require('node:http');
+  const dir = path.join(__dirname, 'fixtures', 'ui');
+  const server = http.createServer((q, s) => {
+    const f = path.join(dir, q.url === '/' ? 'index.html' : q.url.slice(1));
+    if (!fs.existsSync(f)) return s.writeHead(404).end();
+    s.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : f.endsWith('.map') ? 'application/json' : 'text/html' });
+    s.end(fs.readFileSync(f));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const out = await ui.run(ui.parseArgs([`http://127.0.0.1:${server.address().port}/`, '.price', '--mobile']));
+    for (const want of [
+      /console\.error: boom test/,
+      /HTTP 404 \/missing\.png/,
+      /page scrolls sideways: content 500px wide, viewport 375px/,
+      /sticks out right by 125px: span\.price/,
+      /covered by div\.cover: button#buy "Buy"/,
+      /text cut off 124px wide: div\.cut/,
+      /broken image: \/missing\.png/,
+      /src\/styles\/app\.css:21 \.price \{ width: 500px; white-space: nowrap \}/,
+      /src\/styles\/app\.css:33 @media \(max-width: 600px\) \.price \{ color: red \}/,
+    ]) assert.match(out, want);
+  } finally {
+    server.close();
+  }
+});
+
+test('hook: big-chat warning once per step, user-only, read-guard still works after', () => {
+  const home = tmpHome();
+  const tr = path.join(home, 't.jsonl');
+  const usage = (n) => JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 2, cache_creation_input_tokens: 1000, cache_read_input_tokens: n } } });
+  fs.writeFileSync(tr, `${usage(10000)}\n`);
+  const ev = { session_id: 'w1', prompt: 'hi', transcript_path: tr };
+  assert.strictEqual(runHook('prompt', ev, home), null, 'small chat: no warning');
+  fs.appendFileSync(tr, `${usage(90000)}\n{"type":"user"}\n`);
+  const w = runHook('prompt', ev, home);
+  assert.match(w.systemMessage, /~91k tokens/);
+  assert.strictEqual(w.hookSpecificOutput, undefined, 'nothing sent to the model');
+  assert.strictEqual(runHook('prompt', ev, home), null, 'same step: warned once');
+  fs.appendFileSync(tr, `${usage(170000)}\n`);
+  assert.match(runHook('prompt', ev, home).systemMessage, /~171k/);
+  const big = path.join(home, 'big.js');
+  fs.writeFileSync(big, Array.from({ length: 600 }, (_, i) => `export function fn${i}(a, b) { return a + b + ${i}; }`).join('\n'));
+  const rg = runHook('read-guard', { session_id: 'w1', tool_name: 'Read', tool_input: { file_path: big } }, home);
+  assert.strictEqual(rg.hookSpecificOutput.permissionDecision, 'deny', 'shared session file did not break read-guard');
+});

@@ -2,13 +2,19 @@
 
 <h1 align="center">maxtok</h1>
 <p align="center"><b>Cut Claude Code token cost without losing power.</b><br>
-Local only. No proxy, no account, no telemetry. Zero dependencies (Node ≥ 18).</p>
+Local only. No proxy, no account, no telemetry. Zero dependencies (Node ≥ 18; the UI view needs Node ≥ 22).</p>
 
 <p align="center">
 <b>3.1× cheaper staying on Opus</b> · <b>~85× cheaper than plain Opus with <code>maxtok tune max</code></b> · <b>every bench run passed</b>
 </p>
 
 ---
+
+## What's new
+
+- **UI view for frontend bugs.** Claude runs `scripts/ui.js <url> [selector] [--mobile]` instead of curl'ing whole pages or reading whole CSS files. One small report: console/HTTP errors, layout problems (sideways overflow, cut-off text, broken images, covered buttons), an element map, and the exact CSS rules hitting an element with their source `file:line`. Uses the Chrome/Edge already installed; your app is not changed. [Details](#ui-view-frontend).
+- **Big-chat warning.** Every prompt resends the whole chat, so a long chat makes every prompt expensive. When the chat passes 80k, 160k, 320k… tokens, you see a one-line note (`/clear` for a new task, `/compact` for the same task). Shown to you only, 0 model tokens.
+- **`maxtok tune sonnet`.** New profile: `lean` + Sonnet as the default model + effort `high`. Middle ground between `opus` and `eco`.
 
 ## Why
 
@@ -25,8 +31,10 @@ Before any work, Claude Code sends about **43k tokens** of system prompt, tools,
 | **Tune** | `maxtok tune` removes what you don't use from the fixed load (**43k → 14k tokens**), can lower effort, and can make Haiku the default model. One command, exact undo. | fixed context, price per token |
 | **Shrink** | Long Bash/PowerShell output is cut to head, tail, errors (with context) and summary lines; repeats collapse; big JSON becomes a shape peek. The full output is saved to disk and its path is shown, so nothing is lost. | context, and it compounds: old output is re-read every later turn |
 | **Outline first** | A full `Read` of a big file (>400 lines) first returns an outline with line numbers, so Claude reads only the range it needs. Repeating the read gets the whole file, so it never blocks real work. | context |
-| **Lean rules** | ~200-token always-on rules: terse replies, batch tool calls, find before read, reuse before writing, narrowest check then stop. | turns + output |
+| **Lean rules** | ~250-token always-on rules: terse replies, batch tool calls, find before read, reuse before writing, narrowest check then stop. | turns + output |
+| **Big-chat warning** | When the chat passes 80k, 160k, 320k… tokens (real usage from the transcript), you get a one-line note: new task → `/clear`, same task → `/compact`. Shown to you only, 0 model tokens. | context |
 | **Scout** | `maxtok:scout` agent on Haiku for broad codebase sweeps. | price per token |
+| **UI view** | For UI bugs, Claude runs `scripts/ui.js` instead of curl'ing HTML or reading whole CSS files: one ~300–2,000-token report with errors, layout problems, an element map and the exact CSS rules (`file:line`) hitting an element. See below. | context + turns |
 | **Compaction** | PreCompact keep-list: goals, decisions, errors, TODOs stay; output bodies go. | context after compaction |
 | **Audit** | `maxtok audit` shows what rides along on every turn and what to cut. | fixed context |
 
@@ -52,6 +60,7 @@ A plugin can't change settings by itself, so `maxtok tune` writes them for you, 
 | `safe` | caps the skill list (`SLASH_COMMAND_TOOL_CHAR_BUDGET=4000`) | 0.67× cost on Sonnet, 5/5 pass | skills past the cap aren't auto-picked; call them by name |
 | `lean` | denies `Agent, Skill, WebFetch, WebSearch, NotebookEdit, TodoWrite` + the trim (below). Keeps your model. | 0.59–0.62× on Sonnet before the trim; the trim cut ~30% more on Opus and Haiku | no skills, subagents, web, todo list; trim losses below |
 | **`opus`** | `lean` + effort `high` (instead of `xhigh`/`max`) | **0.32× of plain Opus (3.1×)**, 8/8 pass | raise effort with `/effort` for the truly hard problems |
+| `sonnet` | `lean` + Sonnet as default model + effort `high` | lean on Sonnet: 0.59–0.62× of plain Sonnet (before the trim), all pass; full profile not benched yet | middle ground: cheaper than Opus, stronger than Haiku |
 | `eco` | `lean` + Haiku as default model | **0.011× of plain Opus (~88×)**, 8/8 pass | for big or vague work, switch up with `/model sonnet` or `/model opus` |
 | **`max`** | `eco`, but keeps subagents so Haiku can call `maxtok:advisor` (Opus) on hard decisions; level `ultra` | **0.012× of plain Opus (~84×)**, 8/8 pass | same as `eco`; the advisor costs Opus prices when it is called |
 
@@ -71,6 +80,31 @@ Denying a whole MCP server looks cheaper but costs **more**: it switches tool se
 | `lean` before the trim | 29.9k |
 | `lean` with the trim | **13.9k** |
 
+## UI view (frontend)
+
+Frontend bugs are visual, so Claude tends to curl whole pages and read whole stylesheets to "see" them. `scripts/ui.js` opens the running page in the Chrome/Edge already on the machine (headless, zero deps, Node 22+) and prints a small report:
+
+```
+node scripts/ui.js http://localhost:3000/products .price --mobile
+```
+
+```
+page http://localhost:3000/products "Shop"; viewport 375x812 mobile; page 500x1083
+errors (1):
+  console.error: Warning: Each child in a list should have a unique "key" prop.
+layout (2):
+  page scrolls sideways: content 500px wide, viewport 375px
+  sticks out right by 125px: span.price (PriceTag › ProductCard)
+target .price: span.price in PriceTag › ProductCard @16,300 500x18 "₹1,999"
+  computed: display:inline-block; width:500px; white-space:nowrap
+  parent: div.card display:flex row @0,280 375x60
+css (later wins; "-" = overridden):
+  src/app/globals.css:2402 .price { -width: auto; font-size: 14px }
+  src/app/globals.css:2471 .card .price { width: 500px; white-space: nowrap }
+```
+
+Layout checks: sideways overflow, text cut off by its box, broken images, buttons/links covered by another element. CSS lines map back to source files through the dev server's source maps. Nothing in your app changes, and it runs only when Claude calls it; the always-on rule that tells Claude about it is one line. Options: `--mobile` (375×812), `--width N --height N`, `--max N` (map lines), `--wait ms`. No browser found → set `MAXTOK_BROWSER` to its path.
+
 ## Commands (0 tokens)
 
 Type them as a normal message. A hook answers them before they reach the model.
@@ -81,7 +115,7 @@ maxtok lite|full|ultra      set level
 maxtok off | on             pause / resume
 maxtok stats [days]         tokens kept out of context
 maxtok audit                what loads every turn, and what to cut
-maxtok tune [safe|lean|opus|eco|max|undo]
+maxtok tune [safe|lean|opus|sonnet|eco|max|undo]
 maxtok help
 ```
 
@@ -150,7 +184,7 @@ node bench/selfcheck.js                                   # free: fixtures are f
 node bench/run.js --arms plain,lean,lean-haiku --tasks all  # real runs, costs tokens
 ```
 
-Arms: `tune-safe, tune-lean, tune-opus, tune-eco, tune-max` (built from the shipped profiles, so bench and product match), plus `plain, maxtok, tuned, lean, lean-high, plain-haiku, maxtok-haiku, lean-haiku, max, caveman, caveman-haiku` (`--caveman <plugin dir>`). Tasks: `easy`, `hard`, `all`, or names. In PowerShell, quote the arm list: `--arms 'plain,tune-opus'`.
+Arms: `tune-safe, tune-lean, tune-opus, tune-sonnet, tune-eco, tune-max` (built from the shipped profiles, so bench and product match), plus `plain, maxtok, tuned, lean, lean-high, plain-haiku, maxtok-haiku, lean-haiku, max, caveman, caveman-haiku` (`--caveman <plugin dir>`). Tasks: `easy`, `hard`, `all`, or names. In PowerShell, quote the arm list: `--arms 'plain,tune-opus'`.
 
 ## Safety
 

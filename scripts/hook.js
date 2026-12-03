@@ -48,17 +48,66 @@ function sessionStart() {
 function prompt(ev) {
   const text = String(ev.prompt || '').trim();
   // Only exact commands, so a normal prompt that starts with "maxtok" still reaches Claude.
-  const m = text.match(/^\/?maxtok(?:\s+(status|lite|full|ultra|off|on|stats|audit|help|tune)(?:\s+(\d{1,3}|apply|undo|safe|lean|opus|eco|max))?)?$/i);
+  const m = text.match(/^\/?maxtok(?:\s+(status|lite|full|ultra|off|on|stats|audit|help|tune)(?:\s+(\d{1,3}|apply|undo|safe|lean|opus|sonnet|eco|max))?)?$/i);
   if (m) {
     const reply = cli.run([m[1], m[2]].filter(Boolean), { cwd: ev.cwd });
     emit({ decision: 'block', reason: reply });
     return;
   }
   const st = lib.getState();
+  const out = {};
   if (st.notice) {
     lib.setState({ notice: null });
-    emit({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: st.notice } });
+    out.hookSpecificOutput = { hookEventName: 'UserPromptSubmit', additionalContext: st.notice };
   }
+  if (st.level !== 'off') {
+    const warn = contextWarning(ev);
+    if (warn) out.systemMessage = warn; // shown to the user only, costs 0 model tokens
+  }
+  if (Object.keys(out).length) emit(out);
+}
+
+// Every prompt resends the whole chat, so a big context makes every prompt expensive.
+// Read the real context size from the last assistant usage in the transcript and tell the
+// user once per step (80k, 160k, 320k, ...). Shown to the user only, never to the model.
+const WARN_START = 80000;
+function contextSize(transcriptPath) {
+  let fd;
+  try {
+    fd = fs.openSync(transcriptPath, 'r');
+    const size = fs.fstatSync(fd).size;
+    const len = Math.min(size, 512 * 1024);
+    const buf = Buffer.alloc(len);
+    fs.readSync(fd, buf, 0, len, size - len);
+    const lines = buf.toString('utf8').split('\n');
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i].includes('"usage"')) continue;
+      let u;
+      try {
+        u = JSON.parse(lines[i]).message.usage;
+      } catch {
+        continue; // first line may be cut in half
+      }
+      if (u) return (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+    }
+  } catch {
+    /* no transcript: no warning */
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  return 0;
+}
+
+function contextWarning(ev) {
+  if (!ev.transcript_path) return null;
+  const tokens = contextSize(ev.transcript_path);
+  if (tokens < WARN_START) return null;
+  const step = WARN_START * 2 ** Math.floor(Math.log2(tokens / WARN_START));
+  const file = lib.sessionFile(ev.session_id);
+  const s = lib.readJSON(file, {}) || {};
+  if ((s.ctxWarned || 0) >= step) return null;
+  lib.writeJSON(file, { ...s, ctxWarned: step });
+  return `maxtok: this chat is ~${Math.round(tokens / 1000)}k tokens, and every prompt resends all of it. New task → /clear. Same task → /compact.`;
 }
 
 // --- PreToolUse(Read): a full read of a big file gets an outline first.
@@ -89,7 +138,8 @@ function readGuard(ev) {
 
   // Second full read of the same file in this session = Claude really needs it. Allow.
   const sf = lib.sessionFile(ev.session_id);
-  const seen = lib.readJSON(sf, { reads: [] });
+  const seen = lib.readJSON(sf, {}) || {};
+  seen.reads = Array.isArray(seen.reads) ? seen.reads : [];
   const key = path.resolve(file).toLowerCase();
   if (seen.reads.includes(key)) return;
   seen.reads.push(key);

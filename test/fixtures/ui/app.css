@@ -1,0 +1,4 @@
+.card{width:300px}
+.price{width:500px;white-space:nowrap}
+@media (max-width:600px){.price{color:red}}
+/*# sourceMappingURL=app.css.map */

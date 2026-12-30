@@ -1,8 +1,5 @@
 <h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.svg" />
-    <img src="docs/banner-light.svg" width="100%" alt="maxtok: Claude Code for less money, with the same tasks passing. Fixed tokens on every turn: plain 43.3k, lean 29.9k, lean with trim 13.9k." />
-  </picture>
+  <img src="docs/banner.svg" width="100%" alt="maxtok makes Claude Code cost less: the same 8 small bug fixes on Opus went from $2.74 to $0.89, and all 8 passed" />
 </h1>
 
 **Cut Claude Code token cost without losing power.** Local only: no proxy, no account, no telemetry, and zero dependencies (Node ≥ 18; the UI view needs Node ≥ 22).
@@ -135,13 +132,6 @@ maxtok help
 - **Never leaves Claude without a shell.** The trim denies PowerShell only if Bash (Git Bash on Windows) is found.
 
 ## Benchmarks
-
-<p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/cost-dark.svg" />
-  <img src="docs/cost-light.svg" width="100%" alt="Cost of the same 8 tasks: plain Opus $2.74, maxtok plugin only $2.24, maxtok tune opus $0.89, maxtok tune max, which mostly uses Haiku, $0.03. Every setup passed 8 of 8." />
-</picture>
-</p>
 
 Claude Code 2.1.334, headless `claude -p`, cost = Claude Code's own `total_cost_usd`. No global CLAUDE.md in any arm. Every task is checked by `bench/selfcheck.js` to fail before a fix and pass after one.
 

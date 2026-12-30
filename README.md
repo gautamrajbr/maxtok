@@ -1,22 +1,35 @@
-<p align="center"><img src=".claude-plugin/icon.png" width="96" alt="maxtok"></p>
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.svg" />
+    <img src="docs/banner-light.svg" width="100%" alt="maxtok: Claude Code for less money, with the same tasks passing. Fixed tokens on every turn: plain 43.3k, lean 29.9k, lean with trim 13.9k." />
+  </picture>
+</h1>
 
-<h1 align="center">maxtok</h1>
-<p align="center"><b>Cut Claude Code token cost without losing power.</b><br>
-Local only. No proxy, no account, no telemetry. Zero dependencies (Node ≥ 18; the UI view needs Node ≥ 22).</p>
+**Cut Claude Code token cost without losing power.** Local only: no proxy, no account, no telemetry, and zero dependencies (Node ≥ 18; the UI view needs Node ≥ 22).
 
-<p align="center">
-<b>3.1× cheaper staying on Opus</b> · <b>~85× cheaper than plain Opus with <code>maxtok tune max</code></b> · <b>every bench run passed</b>
-</p>
+| Your setup | Cost compared with plain Opus | Tasks passed |
+|---|---|---|
+| Stay on Opus: `maxtok tune opus` | **3.1× cheaper** | 8/8 |
+| Haiku by default, Opus on call: `maxtok tune max` | **~84× cheaper** | 8/8 |
 
----
+<sub>Measured on 8 small bug-fix tasks, one run each. Most of the second saving comes from using Haiku. <a href="#benchmarks">Full numbers and limits</a></sub>
 
-## What's new
+[Install](#install) · [How it saves](#how-it-saves) · [Tune profiles](#tune-profiles) · [UI view](#ui-view-frontend) · [Commands](#commands-0-tokens) · [Safety](#safety) · [Benchmarks](#benchmarks)
 
-- **UI view for frontend bugs.** Claude runs `scripts/ui.js <url> [selector] [--mobile]` instead of curl'ing whole pages or reading whole CSS files. One small report: console/HTTP errors, layout problems (sideways overflow, cut-off text, broken images, covered buttons), an element map, and the exact CSS rules hitting an element with their source `file:line`. Uses the Chrome/Edge already installed; your app is not changed. [Details](#ui-view-frontend).
-- **Big-chat warning.** Every prompt resends the whole chat, so a long chat makes every prompt expensive. When the chat passes 80k, 160k, 320k… tokens, you see a one-line note (`/clear` for a new task, `/compact` for the same task). Shown to you only, 0 model tokens.
-- **`maxtok tune sonnet`.** New profile: `lean` + Sonnet as the default model + effort `high`. Middle ground between `opus` and `eco`.
+## Install
 
-## Why
+In Claude Code:
+
+```
+/plugin marketplace add gautamrajbr/maxtok
+/plugin install maxtok@maxtok
+```
+
+Restart Claude Code. It's on at level `full`. Then pick a tune profile (below).
+
+From a local clone: `claude --plugin-dir /path/to/maxtok`.
+
+## How it saves
 
 Every turn, Claude Code re-reads **everything**: system prompt, tools, skills, chat history and every old tool output. So:
 
@@ -37,19 +50,6 @@ Before any work, Claude Code sends about **43k tokens** of system prompt, tools,
 | **UI view** | For UI bugs, Claude runs `scripts/ui.js` instead of curl'ing HTML or reading whole CSS files: one ~300–2,000-token report with errors, layout problems, an element map and the exact CSS rules (`file:line`) hitting an element. See below. | context + turns |
 | **Compaction** | PreCompact keep-list: goals, decisions, errors, TODOs stay; output bodies go. | context after compaction |
 | **Audit** | `maxtok audit` shows what rides along on every turn and what to cut. | fixed context |
-
-## Install
-
-In Claude Code:
-
-```
-/plugin marketplace add gautamrajbr/maxtok
-/plugin install maxtok@maxtok
-```
-
-Restart Claude Code. It's on at level `full`. Then pick a tune profile (below).
-
-From a local clone: `claude --plugin-dir /path/to/maxtok`.
 
 ## Tune profiles
 
@@ -125,9 +125,43 @@ maxtok help
 | `full` | terse | 4,000 chars | 400 lines |
 | `ultra` | telegraphic | 2,500 chars | 250 lines |
 
+## Safety
+
+- **Nothing is lost.** Every shrunk output is saved under `~/.maxtok/raw/` (kept 3 days); the path is in the footer Claude sees.
+- **Permissions are untouched.** Output is shrunk *after* a command runs. The read guard can only say "outline first", never allow something your rules block.
+- **Fails open.** Any internal error: maxtok steps aside and Claude Code works as normal.
+- **Content reads pass through.** `cat`, `git diff`, `grep`, `head` and friends are left alone unless huge (>30k chars).
+- **`tune` only touches its own keys** and undo restores exactly those.
+- **Never leaves Claude without a shell.** The trim denies PowerShell only if Bash (Git Bash on Windows) is found.
+
 ## Benchmarks
 
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/cost-dark.svg" />
+  <img src="docs/cost-light.svg" width="100%" alt="Cost of the same 8 tasks: plain Opus $2.74, maxtok plugin only $2.24, maxtok tune opus $0.89, maxtok tune max, which mostly uses Haiku, $0.03. Every setup passed 8 of 8." />
+</picture>
+</p>
+
 Claude Code 2.1.334, headless `claude -p`, cost = Claude Code's own `total_cost_usd`. No global CLAUDE.md in any arm. Every task is checked by `bench/selfcheck.js` to fail before a fix and pass after one.
+
+**Opus 5.5 at effort `xhigh`** (all 8 tasks above, 1 run each):
+
+| Arm | Cost | vs plain Opus | Pass |
+|---|---|---|---|
+| plain Opus | $2.739 | 1.00× | 8/8 |
+| maxtok (plugin only) | $2.238 | 0.82× | 8/8 |
+| maxtok + `lean` before the trim | $1.459 | 0.53× | 8/8 |
+| maxtok + `lean` + effort high, before the trim (re-run next day) | $1.270 / $1.309 | 0.46× / 0.48× | 8/8, 8/8 |
+| **maxtok + `tune opus`** (with the trim) | **$0.889** | **0.32× (3.1×)** | 8/8 |
+| maxtok + `max` before the trim | $0.055 | 0.020× (~50×) | 8/8 |
+| **maxtok + `tune eco`** (Haiku, with the trim) | **$0.031** | **0.011× (~88×)** | 8/8 |
+| **maxtok + `tune max`** (Haiku + Opus advisor, with the trim) | **$0.033** | **0.012× (~84×)** | 8/8 |
+
+The trim alone, same day, same tasks: Opus lean+high $1.309 → $0.889 (−32%), Haiku lean $0.0437 → $0.0312 (−29%). The plain-Opus baseline is from the day before; the lean+high arm re-ran within 3% of its first result, so the baseline is stable.
+
+<details>
+<summary><b>Sonnet and Haiku results</b></summary>
 
 **Everyday tasks** (noisy test suite, bug in a 1,300-line file, 130 KB build log, 3 bugs in 3 files, 160 KB JSON), 1 run each:
 
@@ -148,20 +182,10 @@ Claude Code 2.1.334, headless `claude -p`, cost = Claude Code's own `total_cost_
 | plain Haiku | $0.057 | 0.06× | 6/6 |
 | maxtok + `eco` | $0.033 | **0.04×** | 6/6 |
 
-**Opus 5.5 at effort `xhigh`** (all 8 tasks above, 1 run each):
+</details>
 
-| Arm | Cost | vs plain Opus | Pass |
-|---|---|---|---|
-| plain Opus | $2.739 | 1.00× | 8/8 |
-| maxtok (plugin only) | $2.238 | 0.82× | 8/8 |
-| maxtok + `lean` before the trim | $1.459 | 0.53× | 8/8 |
-| maxtok + `lean` + effort high, before the trim (re-run next day) | $1.270 / $1.309 | 0.46× / 0.48× | 8/8, 8/8 |
-| **maxtok + `tune opus`** (with the trim) | **$0.889** | **0.32× (3.1×)** | 8/8 |
-| maxtok + `max` before the trim | $0.055 | 0.020× (~50×) | 8/8 |
-| **maxtok + `tune eco`** (Haiku, with the trim) | **$0.031** | **0.011× (~88×)** | 8/8 |
-| **maxtok + `tune max`** (Haiku + Opus advisor, with the trim) | **$0.033** | **0.012× (~84×)** | 8/8 |
-
-The trim alone, same day, same tasks: Opus lean+high $1.309 → $0.889 (−32%), Haiku lean $0.0437 → $0.0312 (−29%). The plain-Opus baseline is from the day before; the lean+high arm re-ran within 3% of its first result, so the baseline is stable.
+<details>
+<summary><b>Head-to-head with caveman</b></summary>
 
 **Head-to-head with caveman 5.1.0, plugin only, no tune:**
 
@@ -171,6 +195,8 @@ The trim alone, same day, same tasks: Opus lean+high $1.309 → $0.889 (−32%),
 | Haiku (8 tasks) | $0.0782 | **$0.0670 (0.86×)** | $0.0705 (0.90×) |
 
 All arms passed every task.
+
+</details>
 
 **Read this honestly:**
 - The biggest jump is the model: Haiku alone is ~16× cheaper than Sonnet here. maxtok's own effect on one model is ~3.1× on Opus (`tune opus`) and ~1.7× on Sonnet (measured before the trim), and it stacks on top of the model choice.
@@ -186,14 +212,11 @@ node bench/run.js --arms plain,lean,lean-haiku --tasks all  # real runs, costs t
 
 Arms: `tune-safe, tune-lean, tune-opus, tune-sonnet, tune-eco, tune-max` (built from the shipped profiles, so bench and product match), plus `plain, maxtok, tuned, lean, lean-high, plain-haiku, maxtok-haiku, lean-haiku, max, caveman, caveman-haiku` (`--caveman <plugin dir>`). Tasks: `easy`, `hard`, `all`, or names. In PowerShell, quote the arm list: `--arms 'plain,tune-opus'`.
 
-## Safety
+## What's new
 
-- **Nothing is lost.** Every shrunk output is saved under `~/.maxtok/raw/` (kept 3 days); the path is in the footer Claude sees.
-- **Permissions are untouched.** Output is shrunk *after* a command runs. The read guard can only say "outline first", never allow something your rules block.
-- **Fails open.** Any internal error: maxtok steps aside and Claude Code works as normal.
-- **Content reads pass through.** `cat`, `git diff`, `grep`, `head` and friends are left alone unless huge (>30k chars).
-- **`tune` only touches its own keys** and undo restores exactly those.
-- **Never leaves Claude without a shell.** The trim denies PowerShell only if Bash (Git Bash on Windows) is found.
+- **UI view for frontend bugs.** Claude runs `scripts/ui.js <url> [selector] [--mobile]` instead of curl'ing whole pages or reading whole CSS files. One small report: console/HTTP errors, layout problems (sideways overflow, cut-off text, broken images, covered buttons), an element map, and the exact CSS rules hitting an element with their source `file:line`. Uses the Chrome/Edge already installed; your app is not changed. [Details](#ui-view-frontend).
+- **Big-chat warning.** Every prompt resends the whole chat, so a long chat makes every prompt expensive. When the chat passes 80k, 160k, 320k… tokens, you see a one-line note (`/clear` for a new task, `/compact` for the same task). Shown to you only, 0 model tokens.
+- **`maxtok tune sonnet`.** New profile: `lean` + Sonnet as the default model + effort `high`. Middle ground between `opus` and `eco`.
 
 ## Layout
 
